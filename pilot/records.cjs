@@ -6,6 +6,7 @@ const workflow = require('./workflow.cjs');
 const { transaction } = require('./database.cjs');
 const { sha256 } = require('./security.cjs');
 const navigator = require('../navigator/workflow.cjs');
+const lineage = require('./lineage.cjs');
 
 const actionRoles = Object.freeze({
   'correct-intake': 'intake',
@@ -16,13 +17,15 @@ const actionRoles = Object.freeze({
   approve: 'reviewer',
   handoff: 'dispatch',
   processing: 'processing',
+  'request-processing-correction': 'processing',
+  'review-processing-correction': 'reviewer',
   settlement: 'finance',
   refer: 'engineer'
 });
 const financial = new Set(['reviewer', 'finance', 'audit']);
 const evidenceReaders = new Set(['engineer', 'ehs', 'reviewer', 'audit']);
 const exportsAllowed = new Set(['reviewer', 'finance', 'audit']);
-const filters = new Set(['review', 'handoff', 'processing', 'settlement', 'closed']);
+const filters = new Set(['review', 'handoff', 'processing', 'settlement', 'closed', 'reconfigured']);
 const privateColumns = Object.freeze({
   contract_ref: 'contractRef', received_at: 'receivedAt', weight_basis: 'weightBasis', pack_ids: 'packIds'
 });
@@ -121,11 +124,13 @@ function importLots(db, actor, input, now) {
 }
 
 function apply(db, actor, lotId, action, input, now) {
+  if (action === 'reconfigure') return reconfigure(db, actor, lotId, input, now);
   if (!Object.hasOwn(actionRoles, action)) workflow.fail(404, 'Unknown lot action.');
   role(actor, actionRoles[action]);
   const row = findLot(db, actor, lotId);
   if (!Number.isInteger(input.revision) || input.revision !== row.revision) workflow.fail(409, 'This lot changed. Refresh it before saving your draft.');
   const old = JSON.parse(row.state);
+  if (old.supersededBy) workflow.fail(409, 'This historical lot is read-only. Open a resulting lot.');
   if (action === 'link-navigator') {
     const id = workflow.required(input.assetId, 'received pack identifier', 48).toUpperCase();
     if (!old.receipt.packIds.includes(id)) workflow.fail(422, 'Choose a pack identifier recorded at receiving.');
@@ -136,14 +141,22 @@ function apply(db, actor, lotId, action, input, now) {
     }
     input = { ...input, reference };
   }
-  if (['approve', 'handoff', 'processing', 'settlement'].includes(action) || (action === 'safety' && input.status === 'cleared')) {
+  if (['approve', 'handoff', 'processing', 'settlement'].includes(action) ||
+      (action === 'review-processing-correction' && input.decision === 'approve') ||
+      (action === 'safety' && input.status === 'cleared')) {
     const issue = navigatorGate(db, actor, old, now);
     if (issue) workflow.fail(409, issue.detail);
   }
   const result = workflow.advance(old, action, input, actor, policy(actor), now);
   const next = clean(result.state);
   const revision = row.revision + 1;
-  if (action === 'correct-intake') lookupPacks(db, actor, row.lot_id, next.receipt.packIds);
+  if (action === 'correct-intake') {
+    const removed = old.receipt.packIds.some(id => !next.receipt.packIds.includes(id));
+    if (removed && (workflow.gate(old, policy(actor), now).code === 'hold' || navigatorGate(db, actor, old, now)?.code === 'hold')) {
+      workflow.fail(409, 'A held lot cannot release received pack identifiers through an intake correction.');
+    }
+    lookupPacks(db, actor, row.lot_id, next.receipt.packIds);
+  }
   if (result.blob) {
     const evidenceId = randomUUID();
     const { report, bytes } = result.blob;
@@ -157,6 +170,60 @@ function apply(db, actor, lotId, action, input, now) {
   if (action === 'correct-intake') savePacks(db, actor, row.lot_id, next.receipt.packIds);
   appendEvent(db, actor, next, revision, action, old.lot.stage, result.details, result.reason, now);
   return { id: row.lot_id, revision };
+}
+
+function reconfigure(db, actor, lotId, input, now) {
+  role(actor, 'reviewer');
+  const currentPolicy = policy(actor);
+  if (input.procedure !== currentPolicy.revision) workflow.fail(409, 'Use the current approved procedure revision.');
+  const sourceList = lineage.sourceList(input);
+  if (sourceList[0].id !== lotId.toUpperCase()) workflow.fail(422, 'The first source must match the open lot.');
+  const existing = sourceList.map(source => {
+    const row = findLot(db, actor, source.id);
+    const state = JSON.parse(row.state);
+    if (row.revision !== source.revision) workflow.fail(409, 'A source lot changed. Refresh before allocating packs.');
+    if (!['review', 'handoff'].includes(row.stage) || state.transfer) workflow.fail(409, 'Only open lots before custody can be reconfigured.');
+    if (workflow.gate(state, currentPolicy, now).code === 'hold' || navigatorGate(db, actor, state, now)?.code === 'hold') {
+      workflow.fail(409, 'Resolve every active safety hold through the site process before changing lot membership.');
+    }
+    return { row, state };
+  });
+  const plan = lineage.plan(existing.map(item => item.state), input, currentPolicy, now);
+  const children = plan.outputs.map(state => state.lot.id);
+  for (const id of children) {
+    if (db.prepare('SELECT 1 FROM lots WHERE organization_id=? AND site_id=? AND lot_id=?').get(...scope(actor), id)) {
+      workflow.fail(409, 'A resulting lot ID is already registered at this site.');
+    }
+  }
+  const allocate = db.prepare('UPDATE pack_claims SET lot_id=? WHERE organization_id=? AND site_id=? AND normalized_id=? AND lot_id=?');
+  const copyEvidence = db.prepare(
+    'INSERT INTO evidence SELECT organization_id, site_id, ?, evidence_id, asset_id, filename, sha256, bytes, created_at FROM evidence ' +
+    'WHERE organization_id=? AND site_id=? AND lot_id=? AND evidence_id=?');
+  const details = { lineageId: plan.id, parents: plan.parents, children, reference: plan.reference };
+  for (const state of plan.outputs) {
+    const id = state.lot.id;
+    db.prepare('INSERT INTO lots VALUES (?, ?, ?, ?, ?, ?, ?)').run(...scope(actor), id, 1, state.lot.stage, JSON.stringify(state), now);
+    for (const pack of state.receipt.packIds) {
+      if (allocate.run(id, ...scope(actor), pack, plan.sourceByPack.get(pack)).changes !== 1) {
+        workflow.fail(409, 'A pack allocation no longer matches the source lot.');
+      }
+    }
+    for (const report of state.reports) {
+      if (copyEvidence.run(id, ...scope(actor), plan.sourceByPack.get(report.assetId), report.evidenceId).changes !== 1) {
+        workflow.fail(409, 'A source report is missing. Review the evidence before allocating this pack.');
+      }
+    }
+    appendEvent(db, actor, state, 1, 'lineage-created', null, details, plan.reason, now);
+  }
+  for (const { row, state } of existing) {
+    const next = { ...state, lot: { ...state.lot, stage: 'reconfigured' },
+      supersededBy: { id: plan.id, children, reference: plan.reference } };
+    const saved = db.prepare('UPDATE lots SET revision=?, stage=?, state=?, updated_at=? WHERE organization_id=? AND site_id=? AND lot_id=? AND revision=?')
+      .run(row.revision + 1, next.lot.stage, JSON.stringify(next), now, ...scope(actor), row.lot_id, row.revision);
+    if (saved.changes !== 1) workflow.fail(409, 'A source lot changed before allocation could be recorded.');
+    appendEvent(db, actor, next, row.revision + 1, 'lineage-archived', row.stage, details, plan.reason, now);
+  }
+  return { id: children[0], revision: 1, lineageId: plan.id, sourceIds: plan.parents, resultingIds: children };
 }
 
 function execute(db, actor, key, route, body, operation) {
@@ -175,6 +242,18 @@ function execute(db, actor, key, route, body, operation) {
 }
 
 function navigatorGate(db, actor, state, now) {
+  const packs = state.receipt.packIds;
+  if (packs.length) {
+    const placeholders = packs.map(() => '?').join(', ');
+    const held = db.prepare(
+      'WITH RECURSIVE pack_tree(asset_id, state) AS (' +
+      'SELECT asset_id, state FROM nav_assets WHERE organization_id=? AND site_id=? AND asset_id IN (' + placeholders + ') ' +
+      'UNION SELECT child.asset_id, child.state FROM nav_assets child JOIN pack_tree parent ON child.parent_id=parent.asset_id ' +
+      'WHERE child.organization_id=? AND child.site_id=?) SELECT 1 FROM pack_tree WHERE json_type(state, \'$.hold\')=\'object\' LIMIT 1'
+    ).get(...scope(actor), ...packs, ...scope(actor));
+    if (held) return { code: 'hold', label: 'Navigator safety hold', owner: 'EHS',
+      detail: 'A received pack or one of its components has an active Navigator hold. Follow the controlled EHS workflow.' };
+  }
   let issue = null;
   for (const link of state.navigatorLinks ?? []) {
     const current = navigator.routingReference(db, actor, link.assetId, now);
@@ -193,8 +272,10 @@ function navigatorGate(db, actor, state, now) {
 
 function summary(db, row, state, actor, now) {
   const { lot, receipt, finance } = state;
-  const siteGate = workflow.gate(state, policy(actor), now);
-  const gate = siteGate.code === 'hold' ? siteGate : navigatorGate(db, actor, state, now) ?? siteGate;
+  const siteGate = state.supersededBy ?
+    { code: 'historical', label: 'Historical lot', owner: 'Audit', detail: 'Pack claims and current work moved to the resulting lots.' } :
+    workflow.gate(state, policy(actor), now);
+  const gate = ['hold', 'historical'].includes(siteGate.code) ? siteGate : navigatorGate(db, actor, state, now) ?? siteGate;
   return {
     id: lot.id, name: lot.name, supplier: lot.supplier, chemistry: lot.chemistry,
     receivedKg: lot.intake.receivedKg, stage: lot.stage, revision: row.revision,
@@ -206,6 +287,7 @@ function summary(db, row, state, actor, now) {
 function nextStep(state, gate) {
   if (state.lot.stage === 'closed') return { owner: 'Finance', label: 'Settlement closed' };
   if (gate.code === 'hold') return { owner: 'EHS', label: 'Review open hold in the site procedure' };
+  if (state.processingCorrection) return { owner: 'Disposition reviewer', label: 'Review requested processing correction' };
   if (gate.code === 'engineering') return { owner: 'Engineering', label: 'Review and record the site referral' };
   if (gate.code !== 'ready') return { owner: gate.owner, label: gate.label };
   if (state.lot.stage === 'review' && state.quote?.contractRef !== state.receipt.contractRef) return { owner: 'Finance', label: 'Record the current quote' };
@@ -257,6 +339,7 @@ function detail(db, actor, lotId, now) {
     finance: canReadMoney ? state.finance : null,
     transfer: state.transfer, processing: state.process,
     weightDifferenceKg: state.lot.processing?.weightDifferenceKg ?? null,
+    lineage: state.lineage ?? null, supersededBy: state.supersededBy ?? null, processingCorrection: state.processingCorrection ?? null,
     referral: state.referral, events
   };
 }
@@ -285,7 +368,8 @@ function exportedLot(db, actor, id, now) {
 function registerCsv(db, actor) {
   allow(actor, exportsAllowed);
   const rows = [['lot_id', 'stage', 'receiving_ref', 'received_at', 'net_received_kg', 'net_dispatched_kg', 'net_accepted_kg', 'currency', 'quote_net', 'settlement_status', 'actual_net', 'variance', 'actual_contribution']];
-  const records = db.prepare('SELECT state FROM lots WHERE organization_id = ? AND site_id = ? ORDER BY lot_id LIMIT 10001').all(...scope(actor));
+  const records = db.prepare("SELECT state FROM lots WHERE organization_id = ? AND site_id = ? AND stage <> 'reconfigured' ORDER BY lot_id LIMIT 10001")
+    .all(...scope(actor));
   if (records.length > 10000) workflow.fail(409, 'This export exceeds the pilot row limit.');
   for (const { state: raw } of records) {
     const { lot, receipt, finance, quote, transfer, process } = JSON.parse(raw);

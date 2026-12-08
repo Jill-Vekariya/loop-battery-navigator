@@ -1,0 +1,68 @@
+{
+  "study": "FICTIONAL-SHADOW-01",
+  "site": "TRAINING-SITE",
+  "stream": "Retired fleet packs",
+  "mode": "synthetic",
+  "currency": "INR",
+  "taxBasis": "excluding-tax",
+  "targets": {
+    "minimumPairs": 3,
+    "minimumTimeReductionPct": 20,
+    "minimumEvidenceCompletenessPct": 95,
+    "minimumReviewerAgreementPct": 95
+  },
+  "programDirectCashINR": 500,
+  "pairs": [
+    {
+      "id": "PAIR-1",
+      "matchBasis": "Same stream, handling scheme and lot size",
+      "baseline": {
+        "reference": "BASE-1",
+        "activeMinutes": 70,
+        "directCashINR": 1400
+      },
+      "shadow": {
+        "reference": "TRIAL-1",
+        "activeMinutes": 48,
+        "directCashINR": 1100,
+        "holdGate": "blocked",
+        "evidenceComplete": true,
+        "reviewerAgrees": true
+      }
+    },
+    {
+      "id": "PAIR-2",
+      "matchBasis": "Same stream, handling scheme and lot size",
+      "baseline": {
+        "reference": "BASE-2",
+        "activeMinutes": 60,
+        "directCashINR": 1400
+      },
+      "shadow": {
+        "reference": "TRIAL-2",
+        "activeMinutes": 40,
+        "directCashINR": 1000,
+        "holdGate": "not-observed",
+        "evidenceComplete": true,
+        "reviewerAgrees": true
+      }
+    },
+    {
+      "id": "PAIR-3",
+      "matchBasis": "Same stream, handling scheme and lot size",
+      "baseline": {
+        "reference": "BASE-3",
+        "activeMinutes": 65,
+        "directCashINR": 1600
+      },
+      "shadow": {
+        "reference": "TRIAL-3",
+        "activeMinutes": 45,
+        "directCashINR": 950,
+        "holdGate": "not-observed",
+        "evidenceComplete": true,
+        "reviewerAgrees": true
+      }
+    }
+  ]
+}
