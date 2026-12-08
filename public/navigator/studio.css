@@ -147,3 +147,13 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .82rem; }
   th, td { padding: .5rem; }
   .button { padding: .52rem .7rem; }
 }
+
+.print-only { display: none; }
+@media print {
+  .print-only { display: block; }
+  .rail, .toolbar, .wrap .actions, .wrap form, .wrap button { display: none !important; }
+  .shell { display: block; }
+  .table-scroll { overflow: visible; }
+  .metric, .evidence-card { break-inside: avoid; }
+  .wrap { padding: 0; }
+}

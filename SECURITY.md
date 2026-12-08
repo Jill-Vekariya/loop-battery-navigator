@@ -2,7 +2,7 @@
 
 ## Scope
 
-This repository and its planned demo site are public. The current application has no accounts, application backend, tenant isolation, encrypted record store or controlled approval system. It is intended for fictional and non-sensitive demonstration data.
+GitHub Pages serves the public static demo with fictional records. The private pilot runs separately on Node.js 24 and SQLite. It uses authenticated site-scoped accounts, roles, CSRF and origin checks, private evidence, audit history and transaction-bound idempotency. The default service binds to loopback. An authorized deployment must use the documented HTTPS reverse proxy, approved volume and backup encryption, named accounts, and network access controls. The SQLite data directory and backup contain confidential records if real inputs are used.
 
 Do not enter or commit customer identities, private battery histories, patient information, confidential employer documents, passwords, access tokens or proprietary test reports. Review screenshots and sample files before publishing them.
 
@@ -17,3 +17,5 @@ The software performs no hardware control, BMS connection or battery testing. Th
 ## Reporting an issue
 
 For a non-sensitive defect, open a GitHub issue with reproduction steps and fictional input. For a potential vulnerability, use GitHub private vulnerability reporting if enabled, or an available private contact for the repository owner. Do not post secrets, exploit material involving private data or real customer records in a public issue. No response-time commitment is established by this document.
+
+Use the [private pilot deployment notes](docs/INDUSTRIAL-PILOT.md) for credentials, the runtime directory and backup restoration. The research environment is offline from the pilot. The structured evidence brief accepts no prompts and invokes no external models. Independent security assessment and deployment testing remain prerequisites for customer records.

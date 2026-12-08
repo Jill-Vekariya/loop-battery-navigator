@@ -74,3 +74,5 @@ Use fictional or de-identified test records. Keep company records, evidence and 
 ## Licensing
 
 The project is currently **UNLICENSED**. No open-source license has been selected. Public visibility does not by itself grant an open-source license; any broader use or distribution requires an appropriate permission or license from the rights holder.
+
+## Startup evaluation release\n\nSee the [readiness scorecard and release notes](docs/STARTUP_RELEASE.md), [recycler pilot offer](docs/STARTUP_COMMERCIAL.md), [private API](docs/startup-openapi.yaml), [jurisdiction and technical record notes](docs/BATTERY_RECORD_REGULATORY.md) and [offline battery model evaluation](research/README.md). Use Node.js 24 to run the full release checks with npm run verify.\n

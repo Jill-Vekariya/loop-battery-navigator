@@ -1,6 +1,6 @@
 # Architecture
 
-## Current implementation
+## Public application
 
 The demonstration runs entirely in the browser. It uses no application server or database. The Node development server serves static files; it is not a production battery-data service.
 
@@ -56,3 +56,5 @@ Saved assessments use `loop-battery-demo-assessments-v1` in `localStorage`, with
 ## Production priorities
 
 Before operational use, add authenticated roles, tenant isolation, verified evidence storage, approved model/application-specific rules, qualified approvals and durable audit history. Then validate instrument/BMS adapters, measurement conditions, surge behavior and uncertainty. Feedback-driven changes require offline evaluation and approved version releases. The master prompt describes this future scope in greater detail.
+
+## Private workspace\n\nThe separate Node.js 24 service uses scoping and transactional SQLite records for assessment, disposition, evidence and lot operations. An engineer can link a reviewed Navigator pack reference to a receiving lot. The recycler layer checks linked current safety state and approval fingerprint before custody and downstream operations. Offline research code is separate from both runtimes. [Startup release and architecture comparison](STARTUP_RELEASE.md)\n
