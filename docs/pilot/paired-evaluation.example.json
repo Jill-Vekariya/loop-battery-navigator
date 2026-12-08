@@ -9,7 +9,8 @@
     "minimumPairs": 3,
     "minimumTimeReductionPct": 20,
     "minimumEvidenceCompletenessPct": 95,
-    "minimumReviewerAgreementPct": 95
+    "minimumReviewerAgreementPct": 95,
+    "minimumNetCashINR": 1
   },
   "programDirectCashINR": 500,
   "pairs": [

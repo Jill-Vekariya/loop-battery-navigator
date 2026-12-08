@@ -485,6 +485,14 @@ test('pilot evaluation uses matched denominators and safety overrides commercial
   assert.equal(result.pairedLots, 3);
   assert.equal(result.pairedMedianActiveMinutesSaved, 20);
   assert.equal(result.cashNetOfProgramCostINR, 850);
+  const downside = structuredClone(study);
+  downside.programDirectCashINR = 2000;
+  assert.equal(evaluate(downside).cashNetOfProgramCostINR, -650);
+  assert.equal(evaluate(downside).status, 'TARGETS_NOT_MET');
+  downside.pairs[0].shadow.reviewerAgrees = false;
+  assert.equal(evaluate(downside).status, 'PAUSE_FOR_ENGINEERING_REVIEW');
+  downside.pairs[0].shadow.holdGate = 'bypassed';
+  assert.equal(evaluate(downside).status, 'STOP_FOR_SAFETY_REVIEW');
   const missing = structuredClone(study);
   missing.pairs[0].shadow.directCashINR = null;
   missing.pairs[0].shadow.reviewerAgrees = null;
@@ -496,4 +504,113 @@ test('pilot evaluation uses matched denominators and safety overrides commercial
   const duplicate = structuredClone(study);
   duplicate.pairs[0].shadow.reference = duplicate.pairs[1].baseline.reference;
   assert.throws(() => evaluate(duplicate), /distinct evidence reference/);
+});
+
+test('reconciliation review separates the open queue, recorded contribution and financial bases', async () => {
+  const cohort = '?from=2026-12-07&through=2026-12-07';
+  const endpoint = '/api/settlement-review';
+  const finance = await as('fleet-finance');
+  const current = (await request('/api/session', finance)).result.policy;
+  const db = openDatabase(directory);
+  const savePolicy = db.prepare("UPDATE sites SET policy=? WHERE organization_id='fleet-demo' AND site_id='receiving'");
+  const taxable = { ...current, taxBasis: 'includes-tax' };
+  try {
+    for (const [status, taxBasis] of [['partial', current.taxBasis], ['disputed', current.taxBasis],
+      ['closed', current.taxBasis], ['uncosted', taxable.taxBasis]]) {
+      if (taxBasis === taxable.taxBasis) savePolicy.run(JSON.stringify(taxable));
+      const id = 'FIN-REVIEW-' + status.toUpperCase();
+      const fixture = syntheticLot(now, { id, pack: 'PACK-' + id });
+      fixture.intake.receivedAt = '2026-12-07T23:59:59.000Z';
+      fixture.intake.supplier = '=TEST()';
+      fixture.quote.taxBasis = fixture.settlement.taxBasis = taxBasis;
+      let state = await ready(fixture);
+      state = await act(id, 'approve', 'fleet-reviewer', fixture.approve, state.revision);
+      state = await act(id, 'handoff', 'fleet-dispatch', fixture.handoff, state.revision);
+      state = await act(id, 'processing', 'fleet-processing', fixture.processing, state.revision);
+      if (status === 'partial') {
+        savePolicy.run(JSON.stringify(taxable));
+        await act(id, 'settlement', 'fleet-finance', { ...fixture.settlement, taxBasis: taxable.taxBasis }, state.revision, 409);
+        savePolicy.run(JSON.stringify(current));
+      }
+      const final = status === 'closed' || status === 'uncosted';
+      const costs = status === 'uncosted' ? { acquisitionCost: '', additionalCost: '' } : {};
+      state = await act(id, 'settlement', 'fleet-finance', { ...fixture.settlement, ...costs, status: final ? 'final' : status }, state.revision);
+      if (status === 'partial') {
+        await act(id, 'request-processing-correction', 'fleet-processing',
+          { ...fixture.processing, acceptedKg: 230, reference: 'TEST-WEIGHT-CHANGE', reason: 'Proposed measurement only' }, state.revision);
+      }
+    }
+    const { status, result } = await request(endpoint + cohort, finance);
+    assert.equal(status, 200);
+    assert.equal(result.totalLots, 4);
+    assert.deepEqual(result.totals, { awaiting: 0, partial: 1, disputed: 1, final: 2,
+      pendingCorrections: 1, missingComparableQuote: 0 });
+    const partial = result.rows.find(row => row.status === 'partial');
+    assert.equal(partial.correctionPending, true);
+    assert.equal(partial.acceptedKg, 228);
+    assert.equal(partial.daysOpen, 0);
+    assert.equal(partial.finalNet, null);
+    assert.equal(partial.variance, null);
+    assert.equal(result.rows[0].status, 'disputed');
+    assert.deepEqual(result.financialByBasis.find(group => group.taxBasis === current.taxBasis), {
+      currency: 'INR', taxBasis: current.taxBasis, finalLots: 1, comparableLots: 1, costedLots: 1,
+      finalNet: 20900, comparableVariance: -700, recordedContribution: 5600
+    });
+    const uncosted = result.financialByBasis.find(group => group.taxBasis === taxable.taxBasis);
+    assert.equal(uncosted.costedLots, 0);
+    assert.equal(uncosted.recordedContribution, null);
+    assert.equal((await request(endpoint + cohort + '&offset=3', finance)).result.rows.length, 1);
+    assert.equal((await request(endpoint + '?from=2026-02-30', finance)).status, 400);
+    assert.equal((await request(endpoint + '?from=2026-12-08&through=2026-12-07', finance)).status, 400);
+    assert.equal((await request(endpoint + cohort)).status, 401);
+    assert.equal((await request(endpoint + cohort, await as('fleet-intake'))).status, 403);
+    for (const auditor of ['secondary-audit', 'other-audit']) {
+      assert.equal((await request(endpoint + cohort, await as(auditor))).result.totalLots, 0);
+    }
+    const download = await request(endpoint + '.csv' + cohort, finance);
+    const { parseRows } = require('../public/recycler-import.js');
+    const [header, ...rows] = parseRows(download.result);
+    assert.equal(rows.length, 4);
+    const exported = Object.fromEntries(header.map((column, index) => [column, rows[0][index]]));
+    assert.equal(exported.status, 'disputed');
+    assert.equal(exported.supplier, "'=TEST()");
+    assert.equal(exported.final_net, '');
+    assert.match(download.response.headers.get('content-disposition'), /^attachment/);
+    const { report } = require('../pilot/settlement-review.cjs');
+    const later = report(db, { organization_id: 'fleet-demo', site_id: 'receiving' },
+      new URLSearchParams(cohort), '2026-12-10T09:00:00.000Z');
+    assert.equal(later.rows.find(row => row.id === partial.id).daysOpen, 2);
+    // Represent an older record whose site basis changed after its quote was recorded.
+    const legacy = db.prepare("UPDATE lots SET state=json_set(state, '$.quote.taxBasis', ?) WHERE organization_id='fleet-demo' AND site_id='receiving' AND lot_id='FIN-REVIEW-CLOSED'");
+    legacy.run(taxable.taxBasis);
+    try {
+      const reconciled = (await request(endpoint + cohort, finance)).result;
+      assert.equal(reconciled.totals.missingComparableQuote, 1);
+      assert.equal(reconciled.rows.find(row => row.id === 'FIN-REVIEW-CLOSED').variance, null);
+      assert.equal(reconciled.financialByBasis.find(group => group.taxBasis === current.taxBasis).finalNet, 20900);
+    } finally { legacy.run(current.taxBasis); }
+  } finally {
+    savePolicy.run(JSON.stringify(current));
+    db.close();
+  }
+});
+
+test('signed-in evaluator enforces roles and site, and returns reproducible evidence metadata', async () => {
+  const route = '/api/trial-evaluation';
+  const study = structuredClone(require('../docs/pilot/paired-evaluation.example.json'));
+  const auditor = await as('fleet-audit');
+  const { sha256 } = require('../pilot/security.cjs');
+  const synthetic = await request(route, auditor, study);
+  assert.equal(synthetic.status, 200);
+  assert.equal(synthetic.result.mode, 'synthetic');
+  assert.equal(synthetic.result.organization, 'fleet-demo');
+  assert.equal(synthetic.result.inputSha256, sha256(JSON.stringify(study)));
+  assert.equal(synthetic.result.pairs, undefined);
+  assert.equal((await request(route, auditor, study, { 'x-loop-csrf': 'wrong' })).status, 403);
+  assert.equal((await request(route, await as('fleet-intake'), study)).status, 403);
+  study.mode = 'shadow';
+  assert.equal((await request(route, auditor, study)).status, 422);
+  study.site = 'receiving';
+  assert.equal((await request(route, await as('secondary-audit'), study)).status, 422);
+  assert.equal((await request(route, auditor, study)).result.evaluatedAt, now);
 });

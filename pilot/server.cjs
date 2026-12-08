@@ -7,6 +7,8 @@ const { openDatabase, transaction } = require('./database.cjs');
 const { demoDirectory } = require('./seed.cjs');
 const security = require('./security.cjs');
 const records = require('./records.cjs');
+const { report: settlementReview } = require('./settlement-review.cjs');
+const { evaluate } = require('./evaluation.cjs');
 const navigator = require('../navigator/routes.cjs');
 const { PilotError, fail, object } = require('./workflow.cjs');
 
@@ -172,6 +174,23 @@ function createPilotServer({ directory = demoDirectory, origin, clock = () => ne
       }
       if (method === 'GET' && target === '/api/register') {
         attachment(res, 'text/csv; charset=utf-8', 'Loop_Pilot_Register.csv', records.registerCsv(db, account));
+        return;
+      }
+      if (method === 'GET' && ['/api/settlement-review', '/api/settlement-review.csv'].includes(target)) {
+        records.allow(account, records.financial);
+        const download = target.endsWith('.csv');
+        const review = settlementReview(db, account, url.searchParams, now, download);
+        if (download) attachment(res, 'text/csv; charset=utf-8', 'Loop_Settlement_Review.csv', review);
+        else respond(res, 200, review);
+        return;
+      }
+      if (method === 'POST' && target === '/api/trial-evaluation') {
+        records.allow(account, records.financial);
+        const study = await requestBody(req);
+        if (study.mode === 'shadow' && study.site !== account.site_id) fail(422, 'Use the study site assigned to this session.');
+        const result = evaluate(study);
+        respond(res, 200, { ...result, organization: account.organization_id, workspaceSite: account.site_id,
+          evaluatedAt: now, inputSha256: security.sha256(JSON.stringify(study)) });
         return;
       }
       const lot = target.match(/^\/api\/lots\/([a-zA-Z0-9_-]{3,32})$/);

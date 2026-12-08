@@ -256,6 +256,12 @@ function basis(input, policy) {
   }
 }
 
+function quoteMatchesPolicy(state, policy) {
+  const { quote, receipt } = state;
+  return !!quote && quote.contractRef === receipt.contractRef && quote.currency === policy.currency &&
+    quote.taxBasis === policy.taxBasis && quote.contractModel === policy.contractModel;
+}
+
 function quote(state, input, policy, now) {
   if (state.lot.stage !== 'review') fail(409, 'A new quote needs review before custody transfer.');
   basis(input, policy);
@@ -275,7 +281,7 @@ function quote(state, input, policy, now) {
 function approve(state, input, actor, policy, now) {
   currentPolicy(input, policy);
   requireReady(state, policy, now);
-  if (state.quote?.contractRef !== state.receipt.contractRef) fail(409, 'Finance must record a quote for the current contract before this disposition.');
+  if (!quoteMatchesPolicy(state, policy)) fail(409, 'Finance must record a quote on the current contract basis before this disposition.');
   const reviewRef = required(input.reviewRef, 'existing site disposition reference');
   const reason = required(input.reason, 'disposition reason');
   const lot = domain(() => engine.advanceLot(state.lot, 'review', { ...state.quote, reviewRef }, now), 409);
@@ -386,6 +392,7 @@ function settle(state, input, actor, policy, now) {
   requireReady(state, policy, now);
   if (state.lot.stage !== 'settlement') fail(409, 'Record the processing batch before settlement.');
   if (state.processingCorrection) fail(409, 'Resolve the pending processing correction before settlement.');
+  if (!quoteMatchesPolicy(state, policy)) fail(409, 'The approved quote and current commercial basis differ. Use the site reconciliation exception process.');
   basis(input, policy);
   const status = input.status;
   if (!['partial', 'disputed', 'final'].includes(status)) fail(422, 'Choose partial, disputed, or final settlement.');
@@ -451,4 +458,4 @@ function advance(state, action, input, actor, policy, now) {
   }
 }
 
-module.exports = { PilotError, fail, object, required, decimal, createState, gate, advance, policyVersion };
+module.exports = { PilotError, fail, object, required, decimal, validDay, createState, gate, advance, policyVersion, quoteMatchesPolicy };

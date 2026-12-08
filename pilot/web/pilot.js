@@ -86,6 +86,7 @@ async function showWorkspace(account) {
   $('import-lots').hidden = !canReceive;
   $('download-template').hidden = !canReceive;
   $('export-register').hidden = !account.canExport;
+  $('settlement-review').hidden = !account.canReadFinancial;
   $('detail').replaceChildren(node('h2', 'Select a lot'), node('p', 'Open a lot to review its evidence, current owner and next action.', 'secondary'));
   await loadRegister();
 }
@@ -180,6 +181,179 @@ function kilos(value) {
 function rupees(value) {
   return value == null ? 'Unrecorded' : currency.format(value);
 }
+
+const settlementLabels = { awaiting: 'Awaiting Finance', partial: 'Partial', disputed: 'Disputed', final: 'Final' };
+const taxLabels = { 'excludes-tax': 'excluding tax', 'includes-tax': 'including tax',
+  'excluding-tax': 'excluding tax', 'including-tax': 'including tax' };
+
+function recordedMoney(value, unit) {
+  if (value == null) return '—';
+  return unit === 'INR' ? rupees(value) : (unit ? unit + ' ' : '') + number.format(value);
+}
+
+function settlementTable(rows) {
+  const region = node('div', undefined, 'review-table');
+  region.tabIndex = 0;
+  region.setAttribute('role', 'region');
+  region.setAttribute('aria-label', 'Settlement review lots');
+  const table = node('table');
+  const headings = table.createTHead().insertRow();
+  for (const label of ['Lot', 'Status', 'Accepted', 'Open age', 'Final net', 'Quote variance', 'Contribution']) {
+    const heading = node('th', label);
+    heading.scope = 'col';
+    headings.append(heading);
+  }
+  const body = table.createTBody();
+  for (const lot of rows) {
+    const row = body.insertRow();
+    const name = node('th');
+    name.scope = 'row';
+    name.append(button(lot.id, () => openLot(lot.id)), node('small', lot.supplier));
+    row.append(name);
+    const status = row.insertCell();
+    status.append(node('strong', settlementLabels[lot.status]));
+    if (lot.correctionPending) status.append(node('small', 'Correction review'));
+    if (lot.finalizedAt) status.append(node('small', lot.finalizedAt.slice(0, 10) + ' UTC'));
+    const weight = row.insertCell();
+    weight.textContent = kilos(lot.acceptedKg);
+    if (lot.weightDifferenceKg) weight.append(node('small', kilos(lot.weightDifferenceKg) + ' below dispatch'));
+    row.insertCell().textContent = lot.daysOpen == null ? '—' : lot.daysOpen + ' d';
+    row.insertCell().textContent = recordedMoney(lot.finalNet, lot.currency);
+    row.insertCell().textContent = recordedMoney(lot.variance, lot.currency);
+    row.insertCell().textContent = recordedMoney(lot.contribution, lot.currency);
+  }
+  region.append(table);
+  return region;
+}
+
+function trialEvaluationForm() {
+  const details = node('details', undefined, 'history');
+  details.append(node('summary', 'Evaluate a paired trial'),
+    node('p', 'Choose an approved study JSON file up to 320 KB. The evaluator uses the supplied measurements and returns a report without saving the upload.', 'secondary'));
+  const form = node('form', undefined, 'date-filter');
+  const label = node('label', 'Paired study JSON');
+  const input = node('input');
+  input.type = 'file';
+  input.accept = 'application/json,.json';
+  input.required = true;
+  label.append(input);
+  const submit = node('button', 'Evaluate study', 'button outline');
+  submit.type = 'submit';
+  form.append(label, submit);
+  const status = node('p', '', 'notice');
+  status.setAttribute('role', 'status');
+  const results = node('div');
+  details.append(form, status, results);
+  input.addEventListener('change', () => {
+    results.replaceChildren();
+    message(status);
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    submit.disabled = input.disabled = true;
+    results.replaceChildren();
+    message(status, 'Evaluating study…');
+    try {
+      const file = input.files[0];
+      if (!file?.size || file.size > 320 * 1024) throw new Error('Choose a paired study JSON file up to 320 KB.');
+      let study;
+      try { study = JSON.parse(await file.text()); }
+      catch { throw new Error('The study file must contain valid JSON.'); }
+      if (!details.isConnected) return;
+      const result = await api('/api/trial-evaluation', { input: study });
+      const states = {
+        STOP_FOR_SAFETY_REVIEW: 'Stop for safety review', PAUSE_FOR_ENGINEERING_REVIEW: 'Pause for engineering review',
+        MORE_EVIDENCE_REQUIRED: 'More evidence required', TARGETS_NOT_MET: 'Targets unmet',
+        TARGETS_MET_FOR_SPONSOR_REVIEW: 'Targets met for sponsor review'
+      };
+      const pct = value => value == null ? 'Incomplete' : number.format(value) + '%';
+      message(status, states[result.status], result.status.startsWith('STOP') || result.status.startsWith('PAUSE'));
+      results.append(box(result.mode === 'synthetic' ? 'Fictional study results' : 'Shadow trial results', [
+        ['Study', result.study], ['Matched lots', result.pairedLots],
+        ['Timed / priced pairs', result.timedPairs + ' / ' + result.pricedPairs],
+        ['Median active time reduction', pct(result.timeReductionPct)],
+        ['Evidence completeness', pct(result.evidenceCompletenessPct)], ['Reviewer agreement', pct(result.reviewerAgreementPct)],
+        ['Observed hold blocks / bypasses', result.observedHoldBlocks + ' / ' + result.observedHoldBypasses],
+        ['Net direct cash after program costs', rupees(result.cashNetOfProgramCostINR)]
+      ]), button('Download study results', () => {
+        const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2) + '\n'], { type: 'application/json' }));
+        const download = link('', url);
+        download.download = 'Loop_Paired_Trial_Result.json';
+        download.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }));
+    } catch (error) { message(status, error.message, true); }
+    finally { submit.disabled = input.disabled = false; }
+  });
+  return details;
+}
+
+function showSettlementReview() {
+  lotSequence++;
+  selected = null;
+  for (const item of $('lot-list').children) item.setAttribute('aria-current', 'false');
+  const form = node('form', undefined, 'date-filter');
+  for (const [key, text] of [['from', 'Received from (UTC)'], ['through', 'Received through (UTC)']]) {
+    const label = node('label', text);
+    const input = node('input');
+    input.name = key;
+    input.type = 'date';
+    label.append(input);
+    form.append(label);
+  }
+  const submit = node('button', 'Apply dates', 'button outline');
+  submit.type = 'submit';
+  form.append(submit);
+  const status = node('p', '', 'notice');
+  status.setAttribute('role', 'status');
+  const results = node('div');
+  $('detail').replaceChildren(node('h2', 'Settlement review'),
+    node('p', 'Current positions for lots that reached settlement. Open age starts at the accepted-weight timestamp.', 'secondary'),
+    form, status, results, trialEvaluationForm());
+
+  async function load(pageOffset = 0) {
+    if (submit.disabled) return;
+    submit.disabled = true;
+    results.replaceChildren();
+    message(status, 'Loading settlement review…');
+    const dates = new URLSearchParams(new FormData(form));
+    const query = new URLSearchParams(dates);
+    query.set('offset', pageOffset);
+    try {
+      const report = await api('/api/settlement-review?' + query);
+      const { totals, totalLots } = report;
+      message(status, totalLots ? 'Current position as of ' + report.generatedAt.slice(0, 16).replace('T', ' ') + ' UTC' : 'No matching lots have reached settlement.');
+      if (!totalLots) return;
+      const figures = node('div', undefined, 'record-grid');
+      figures.append(box('Settlement queue', [
+        ['Awaiting Finance', totals.awaiting], ['Partial', totals.partial], ['Disputed', totals.disputed],
+        ['Final', totals.final], ['Pending processing corrections', totals.pendingCorrections],
+        ['Finals without a same-basis quote', totals.missingComparableQuote]
+      ]));
+      for (const group of report.financialByBasis) {
+        const basis = [group.currency, taxLabels[group.taxBasis] ?? group.taxBasis].filter(Boolean).join(' · ');
+        figures.append(box(basis, [
+          ['Final net · ' + group.finalLots + ' lots', recordedMoney(group.finalNet, group.currency)],
+          ['Quote variance · ' + group.comparableLots + ' of ' + group.finalLots, recordedMoney(group.comparableVariance, group.currency)],
+          ['Recorded contribution · ' + group.costedLots + ' of ' + group.finalLots, recordedMoney(group.recordedContribution, group.currency)]
+        ]));
+      }
+      const controls = node('div', undefined, 'button-row');
+      controls.append(link('Download filtered CSV', '/api/settlement-review.csv?' + dates, 'button outline'));
+      if (report.offset) controls.append(button('Previous', () => load(Math.max(0, report.offset - report.pageSize))));
+      if (report.offset + report.pageSize < totalLots) controls.append(button('Next', () => load(report.offset + report.pageSize)));
+      results.append(figures, node('p', report.rows.length
+        ? (report.offset + 1) + '–' + (report.offset + report.rows.length) + ' of ' + totalLots + ' lots'
+        : 'No lots on this page. Apply the receiving dates to return to the first page.', 'secondary'),
+      settlementTable(report.rows), controls);
+    } catch (error) { message(status, error.message, true); }
+    finally { submit.disabled = false; }
+  }
+  form.addEventListener('submit', event => { event.preventDefault(); void load(); });
+  void load();
+}
+
+$('settlement-review').addEventListener('click', showSettlementReview);
 
 function drawLot(lot) {
   const panel = $('detail');

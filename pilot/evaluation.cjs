@@ -45,6 +45,7 @@ function evaluate(input) {
   const minimumTimePct = decimal(targets.minimumTimeReductionPct, 'time reduction target percent', 0, 100, 2);
   const minimumCompletePct = decimal(targets.minimumEvidenceCompletenessPct, 'evidence completeness target percent', 0, 100, 2);
   const minimumAgreementPct = decimal(targets.minimumReviewerAgreementPct, 'reviewer agreement target percent', 0, 100, 2);
+  const minimumNetCashINR = decimal(targets.minimumNetCashINR ?? 0, 'net cash target in INR', 0, 100000000, 2);
   const programCost = numeric(data.programDirectCashINR, 'incremental program cost in INR');
   if (!Array.isArray(data.pairs) || !data.pairs.length || data.pairs.length > 10000) fail(422, 'Enter one to 10,000 matched pair records.');
   const sources = new Set();
@@ -69,6 +70,7 @@ function evaluate(input) {
   const shadowMedian = median(timed.map(pair => pair.shadow.minutes));
   const timeReduction = timed.length === n && baselineMedian > 0 ? 100 * (baselineMedian - shadowMedian) / baselineMedian : null;
   const observedReviews = pairs.filter(pair => pair.agrees !== null).length;
+  const disagreements = pairs.filter(pair => pair.agrees === false).length;
   const observedCompleteness = pairs.filter(pair => pair.complete !== null).length;
   const agreement = observedReviews === n ? 100 * pairs.filter(pair => pair.agrees).length / n : null;
   const completeness = observedCompleteness === n ? 100 * pairs.filter(pair => pair.complete).length / n : null;
@@ -79,21 +81,23 @@ function evaluate(input) {
       Math.round(programCost * 100)) / 100
     : null;
   const targetsMet = n >= targets.minimumPairs && timeReduction !== null && timeReduction >= minimumTimePct &&
-    completeness !== null && completeness >= minimumCompletePct && agreement !== null && agreement >= minimumAgreementPct;
-  const status = bypassed ? 'STOP_FOR_SAFETY_REVIEW' : n < targets.minimumPairs || !blocked ||
+    completeness !== null && completeness >= minimumCompletePct && agreement !== null && agreement >= minimumAgreementPct &&
+    cashDeltaINR !== null && cashDeltaINR >= minimumNetCashINR;
+  const status = bypassed ? 'STOP_FOR_SAFETY_REVIEW' : disagreements ? 'PAUSE_FOR_ENGINEERING_REVIEW' : n < targets.minimumPairs || !blocked ||
     [timeReduction, completeness, agreement, cashDeltaINR].includes(null) ? 'MORE_EVIDENCE_REQUIRED' :
     targetsMet ? 'TARGETS_MET_FOR_SPONSOR_REVIEW' : 'TARGETS_NOT_MET';
   const reported = value => value === null ? null : round(value);
   return {
-    version: 'loop-shadow-trial-v1', study, site, stream, mode: data.mode, status,
+    version: 'loop-shadow-trial-v2', study, site, stream, mode: data.mode, status,
     pairedLots: n, timedPairs: timed.length, pricedPairs: priced.length, completenessObservations: observedCompleteness,
-    reviewerObservations: observedReviews, pairedMedianActiveMinutesSaved: reported(median(timed.map(pair => pair.baseline.minutes - pair.shadow.minutes))),
+    reviewerObservations: observedReviews, reviewerDisagreements: disagreements,
+    pairedMedianActiveMinutesSaved: reported(median(timed.map(pair => pair.baseline.minutes - pair.shadow.minutes))),
     baselineMedianActiveMinutes: reported(baselineMedian), shadowMedianActiveMinutes: reported(shadowMedian),
     timeReductionPct: reported(timeReduction), evidenceCompletenessPct: reported(completeness),
     reviewerAgreementPct: reported(agreement), observedHoldBlocks: blocked, observedHoldBypasses: bypassed,
     cashNetOfProgramCostINR: cashDeltaINR, programDirectCashINR: programCost, taxBasis: data.taxBasis,
     targets: { minimumPairs: targets.minimumPairs, minimumTimeReductionPct: minimumTimePct,
-      minimumEvidenceCompletenessPct: minimumCompletePct, minimumReviewerAgreementPct: minimumAgreementPct }
+      minimumEvidenceCompletenessPct: minimumCompletePct, minimumReviewerAgreementPct: minimumAgreementPct, minimumNetCashINR }
   };
 }
 
