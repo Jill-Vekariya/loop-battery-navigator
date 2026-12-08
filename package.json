@@ -20,7 +20,8 @@
     "pilot:backup": "node pilot/backup.cjs",
     "verify:pilot": "node --check pilot/web/pilot.js && node --test tests/pilot.test.cjs",
     "navigator:seed": "node navigator/seed.cjs",
-    "verify:navigator": "node --test tests/navigator.test.cjs"
+    "verify:navigator": "node --test tests/navigator.test.cjs",
+    "pilot:evaluate": "node pilot/evaluation.cjs"
   },
   "keywords": [
     "ev-batteries",

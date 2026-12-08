@@ -41,3 +41,7 @@ The public demo can be shared as a product walkthrough. The private release can 
 Pending product capabilities include governed split/merge lineage and post-handoff corrections, cross-site inventory reporting, verified degradation and RUL for retired packs, validated integrations and identity federation, end-to-end encryption-at-rest verification, fault and load validation, native signed PDFs and a retrieval-grounded generative copilot. The evidence brief is deterministic. It uses the existing authorized asset and emits the current recommendation, rule, reason codes, missing information and evidence IDs.
 
 Chromium exercised the scenario changes and active-hold block, the eight cases, JSON download and the private workflow through two signed decisions after evidence reconciliation. The public and private reviews were checked on desktop, tablet and 390 px mobile. The technical summary was checked in print media with operation controls hidden.
+
+## Subsequent recycler acceptance release
+
+The [recycler acceptance release](RECYCLER_ACCEPTANCE.md) adds controlled lot lineage, independently reviewed processing corrections and a paired-pilot evaluator. It records the current verification and weighted readiness score. The scorecard above records the startup-upgrade baseline.

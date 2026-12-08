@@ -354,3 +354,146 @@ test('reconciles measured mass with explicit residue and rejects double-counted 
   assert.deepEqual(result.processing.massBalance,
     { recoveredKg: 150, residueKg: 40, unaccountedKg: 8, recoveryPct: 65.79, reference: 'BAL-108' });
 });
+
+test('split and merge retain immutable history, reassign packs and conserve net mass', async () => {
+  const a = 'LINEAGE-PACK-A', b = 'LINEAGE-PACK-B';
+  const fixture = syntheticLot(now, { id: 'LINEAGE-ROOT', pack: a });
+  fixture.intake.expectedAssets = 2;
+  fixture.intake.packIds.push(b);
+  const id = fixture.intake.id;
+  let state = await receive(fixture);
+  state = await act(id, 'link-evidence', 'fleet-engineer', fixture.report(), state.revision);
+  state = await act(id, 'link-evidence', 'fleet-engineer', syntheticLot(now, { pack: b }).report(), state.revision);
+  state = await act(id, 'safety', 'fleet-ehs', fixture.cleared, state.revision);
+  state = await act(id, 'quote', 'fleet-finance', fixture.quote, state.revision);
+  state = await act(id, 'approve', 'fleet-reviewer', fixture.approve, state.revision);
+  const source = (await request('/api/lots/' + id, await as('fleet-reviewer'))).result;
+  const input = { procedure: fixture.approve.procedure, kind: 'split', sources: [{ id, revision: state.revision }],
+    reference: 'ALLOCATION-SITE-1', reason: 'The site documented separate weighing.',
+    outputs: [{ id: 'LINEAGE-LEFT', name: 'Left allocation', receivedKg: 100.001, packIds: [a] },
+      { id: 'LINEAGE-RIGHT', name: 'Right allocation', receivedKg: 139.999, packIds: [b] }] };
+  await act(id, 'reconfigure', 'fleet-intake', input, state.revision, 403);
+  await act(id, 'reconfigure', 'fleet-reviewer', { ...input,
+    outputs: [input.outputs[0], { ...input.outputs[1], receivedKg: 140 }] }, state.revision, 422);
+  await act(id, 'reconfigure', 'fleet-reviewer', { ...input,
+    outputs: [input.outputs[0], { ...input.outputs[1], packIds: [a] }] }, state.revision, 422);
+  const key = randomUUID();
+  const split = await act(id, 'reconfigure', 'fleet-reviewer', input, state.revision, 200, { 'idempotency-key': key });
+  assert.deepEqual(await act(id, 'reconfigure', 'fleet-reviewer', input, state.revision, 200, { 'idempotency-key': key }), split);
+  const get = async lot => (await request('/api/lots/' + lot, await as('fleet-reviewer'))).result;
+  const archived = await get(id);
+  assert.equal(archived.stage, 'reconfigured');
+  assert.equal(archived.approval.ref, source.approval.ref);
+  assert.deepEqual(archived.supersededBy.children, split.resultingIds);
+  await act(id, 'handoff', 'fleet-dispatch', fixture.handoff, archived.revision, 409);
+  const left = await get(split.resultingIds[0]);
+  const right = await get(split.resultingIds[1]);
+  assert.equal(left.approval, null);
+  assert.equal(left.quote, null);
+  assert.equal(left.safety, null);
+  assert.deepEqual(left.lineage.parents, [id]);
+  assert.deepEqual(left.packIds, [a]);
+  assert.equal(left.reports[0].sha256, source.reports[0].sha256);
+  assert.equal((await request('/api/lots/' + left.id + '/evidence/' + left.reports[0].evidenceId, await as('fleet-engineer'))).status, 200);
+  await act(left.id, 'correct-intake', 'fleet-intake', { ...fixture.intake, expectedAssets: 1,
+    packIds: [a], receivedKg: 110, reason: 'Unaudited weight change' }, left.revision, 409);
+  const duplicate = await request('/api/lots', await as('fleet-intake'), { ...fixture.intake, id: 'LINEAGE-DUP' });
+  assert.equal(duplicate.status, 409);
+  const merge = { ...input, kind: 'merge', sources: [{ id: left.id, revision: left.revision }, { id: right.id, revision: right.revision }],
+    outputs: [{ id: 'LINEAGE-RESULT', name: 'Merged allocation' }] };
+  const stale = { ...merge, sources: [merge.sources[0], { ...merge.sources[1], revision: 0 }] };
+  await act(left.id, 'reconfigure', 'fleet-reviewer', stale, left.revision, 409);
+  assert.equal((await get(right.id)).stage, 'review');
+  const merged = await act(left.id, 'reconfigure', 'fleet-reviewer', merge, left.revision);
+  const result = await get(merged.id);
+  assert.equal(result.receivedKg, 240);
+  assert.deepEqual(result.packIds, [a, b]);
+  assert.deepEqual(result.lineage.parents, [left.id, right.id]);
+  assert.equal(result.reports.length, 2);
+  assert.equal(result.approval, null);
+  assert.equal((await request('/api/lots/' + result.id, await as('other-intake'))).status, 404);
+  const register = (await request('/api/register', await as('fleet-audit'))).result;
+  assert.match(register, /LINEAGE-RESULT/);
+  assert.doesNotMatch(register, /LINEAGE-ROOT|LINEAGE-LEFT|LINEAGE-RIGHT/);
+  const { supplier, ...receiving } = fixture.intake;
+  let revised = await act(result.id, 'correct-intake', 'fleet-intake', { ...receiving,
+    intakeRef: 'MERGE-REVIEW-1', reason: 'Fresh lot-wide review after reconfiguration' }, result.revision);
+  revised = await act(result.id, 'safety', 'fleet-ehs', fixture.cleared, revised.revision);
+  revised = await act(result.id, 'quote', 'fleet-finance', fixture.quote, revised.revision);
+  revised = await act(result.id, 'approve', 'fleet-reviewer', fixture.approve, revised.revision);
+  await act(result.id, 'handoff', 'fleet-dispatch', fixture.handoff, revised.revision);
+  assert.equal((await get(result.id)).stage, 'processing');
+});
+
+test('receiving identity cannot hide an active Navigator hold by omitting the link', async () => {
+  const fixture = syntheticLot(now, { id: 'UNLINKED-HOLD', pack: 'CASE-103' });
+  const id = fixture.intake.id;
+  let state = await receive(fixture);
+  await act(id, 'correct-intake', 'fleet-intake', {
+    ...fixture.intake, packIds: ['RENAMED-PACK'], reason: 'Attempted identity replacement'
+  }, state.revision, 409);
+  state = await act(id, 'link-evidence', 'fleet-engineer', fixture.report(), state.revision);
+  const detail = (await request('/api/lots/' + id, await as('fleet-reviewer'))).result;
+  assert.equal(detail.gate.code, 'hold');
+  assert.equal(detail.navigatorLinks.length, 0);
+  await act(id, 'safety', 'fleet-ehs', fixture.cleared, state.revision, 409);
+  await act(id, 'reconfigure', 'fleet-reviewer', {
+    procedure: fixture.approve.procedure, kind: 'split', sources: [{ id, revision: state.revision }],
+    outputs: [{ id: 'HELD-RESULT-A' }, { id: 'HELD-RESULT-B' }],
+    reference: 'SITE-1', reason: 'Attempted allocation while held'
+  }, state.revision, 409);
+});
+
+test('independent processing review preserves the original measurement and refreshes settlement', async () => {
+  const fixture = syntheticLot(now, { id: 'CORR-READ-1', pack: 'CORR-PACK-1' });
+  const id = fixture.intake.id;
+  let state = await ready(fixture);
+  state = await act(id, 'approve', 'fleet-reviewer', fixture.approve, state.revision);
+  state = await act(id, 'handoff', 'fleet-dispatch', fixture.handoff, state.revision);
+  state = await act(id, 'processing', 'fleet-processing', fixture.processing, state.revision);
+  state = await act(id, 'settlement', 'fleet-finance', { ...fixture.settlement, status: 'partial' }, state.revision);
+  const proposal = { ...fixture.processing, acceptedKg: 229.25, reference: 'SCALE-CORR-1', reason: 'Approved source corrected tare value' };
+  state = await act(id, 'request-processing-correction', 'fleet-processing', proposal, state.revision);
+  const get = async () => (await request('/api/lots/' + id, await as('fleet-reviewer'))).result;
+  assert.equal((await get()).processing.acceptedKg, 228);
+  assert.equal((await get()).processingCorrection.proposal.acceptedKg, 229.25);
+  await act(id, 'settlement', 'fleet-finance', fixture.settlement, state.revision, 409);
+  const decision = { decision: 'approve', decisionRef: 'REV-CORR-1', reason: 'Matched annotated weighbridge source' };
+  await act(id, 'review-processing-correction', 'fleet-processing', decision, state.revision, 403);
+  state = await act(id, 'review-processing-correction', 'fleet-reviewer', { ...decision, decision: 'reject' }, state.revision);
+  assert.equal((await get()).processing.acceptedKg, 228);
+  assert.equal((await get()).finance.status, 'partial');
+  state = await act(id, 'request-processing-correction', 'fleet-processing', proposal, state.revision);
+  state = await act(id, 'review-processing-correction', 'fleet-reviewer', decision, state.revision);
+  const corrected = await get();
+  assert.equal(corrected.processing.acceptedKg, 229.25);
+  assert.equal(corrected.weightDifferenceKg, 10.75);
+  assert.equal(corrected.finance, null);
+  assert.equal(corrected.processingCorrection, null);
+  assert.ok(corrected.events.some(event => event.action === 'processing' && event.details.processing.acceptedKg === 228));
+  assert.ok(corrected.events.some(event => event.action === 'review-processing-correction' && event.details.financeInvalidated));
+  state = await act(id, 'settlement', 'fleet-finance', fixture.settlement, state.revision);
+  assert.equal((await get()).stage, 'closed');
+  await act(id, 'request-processing-correction', 'fleet-processing', proposal, state.revision, 409);
+});
+
+test('pilot evaluation uses matched denominators and safety overrides commercial results', () => {
+  const { evaluate } = require('../pilot/evaluation.cjs');
+  const study = require('../docs/pilot/paired-evaluation.example.json');
+  const result = evaluate(study);
+  assert.equal(result.status, 'TARGETS_MET_FOR_SPONSOR_REVIEW');
+  assert.equal(result.pairedLots, 3);
+  assert.equal(result.pairedMedianActiveMinutesSaved, 20);
+  assert.equal(result.cashNetOfProgramCostINR, 850);
+  const missing = structuredClone(study);
+  missing.pairs[0].shadow.directCashINR = null;
+  missing.pairs[0].shadow.reviewerAgrees = null;
+  assert.equal(evaluate(missing).status, 'MORE_EVIDENCE_REQUIRED');
+  assert.equal(evaluate(missing).cashNetOfProgramCostINR, null);
+  assert.equal(evaluate(missing).reviewerAgreementPct, null);
+  missing.pairs[0].shadow.holdGate = 'bypassed';
+  assert.equal(evaluate(missing).status, 'STOP_FOR_SAFETY_REVIEW');
+  const duplicate = structuredClone(study);
+  duplicate.pairs[0].shadow.reference = duplicate.pairs[1].baseline.reference;
+  assert.throws(() => evaluate(duplicate), /distinct evidence reference/);
+});

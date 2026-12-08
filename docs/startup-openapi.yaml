@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Loop Engineering private pilot API
-  version: 1.1.0
+  version: 1.2.0
 servers:
   - url: http://127.0.0.1:3030
 security:
@@ -62,6 +62,115 @@ paths:
         '404': {description: Unknown or out-of-scope record}
         '409': {description: Stale revision or ineligible linked assessment}
         '422': {description: Invalid input}
+  /api/lots/{lotId}/reconfigure:
+    parameters:
+      - $ref: '#/components/parameters/Lot'
+    post:
+      summary: Split or merge pre-custody lots and retain the source receipts
+      description: Disposition reviewer role. Source lots become historical, and the result requires fresh site approvals.
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+        - $ref: '#/components/parameters/Retry'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, procedure, reference, reason, sources, outputs]
+              properties:
+                kind: {enum: [split, merge]}
+                procedure: {type: string}
+                reference: {type: string}
+                reason: {type: string}
+                sources:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    type: object
+                    required: [id, revision]
+                    properties:
+                      id: {type: string}
+                      revision: {type: integer, minimum: 1}
+                outputs:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    type: object
+                    required: [id, name]
+                    properties:
+                      id: {type: string}
+                      name: {type: string}
+                      receivedKg: {type: [number, string], description: Required measured weight for each split output}
+                      packIds: {type: array, items: {type: string}, description: Required pack allocation for each split output}
+      responses:
+        '200': {description: Lineage recorded with a resulting lot ID}
+        '403': {description: Wrong role or security headers}
+        '404': {description: Source lot absent from the authorized site}
+        '409': {description: Stale revision, wrong phase, hold or incompatible source}
+        '422': {description: Invalid allocation or weight mismatch}
+  /api/lots/{lotId}/request-processing-correction:
+    parameters:
+      - $ref: '#/components/parameters/Lot'
+    post:
+      summary: Propose new processing readings before final settlement
+      description: Processing role. The current readings remain unchanged while independent review is pending.
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+        - $ref: '#/components/parameters/Retry'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, reference, reason, acceptedRef, batchRef, acceptedKg, acceptedAt, weightBasis]
+              properties:
+                revision: {type: integer, minimum: 1}
+                reference: {type: string}
+                reason: {type: string}
+                acceptedRef: {type: string}
+                batchRef: {type: string}
+                acceptedKg: {type: [number, string]}
+                acceptedAt: {type: string, format: date-time}
+                weightBasis: {type: string}
+                outputKg: {type: [number, string, 'null']}
+                outputRef: {type: string}
+                recoveredKg: {type: [number, string, 'null']}
+                residueKg: {type: [number, string, 'null']}
+                balanceRef: {type: string}
+      responses:
+        '200': {description: Pending correction recorded}
+        '403': {description: Wrong role or security headers}
+        '409': {description: Wrong phase or another pending correction}
+        '422': {description: Invalid correction readings}
+  /api/lots/{lotId}/review-processing-correction:
+    parameters:
+      - $ref: '#/components/parameters/Lot'
+    post:
+      summary: Independently approve or reject a processing correction
+      description: Disposition reviewer role. Approval replaces current readings and requires settlement reconciliation again.
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+        - $ref: '#/components/parameters/Retry'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, decision, decisionRef, reason]
+              properties:
+                revision: {type: integer, minimum: 1}
+                decision: {enum: [approve, reject]}
+                decisionRef: {type: string}
+                reason: {type: string}
+      responses:
+        '200': {description: Review decision recorded}
+        '403': {description: Wrong role or security headers}
+        '409': {description: No pending item, stale revision or blocked site control}
   /api/navigator/assets/{assetId}/passport:
     parameters:
       - $ref: '#/components/parameters/Asset'
@@ -81,6 +190,11 @@ components:
   securitySchemes:
     session: {type: apiKey, in: cookie, name: loop_pilot_session}
   parameters:
+    Lot:
+      name: lotId
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[A-Za-z0-9_-]{3,32}$'}
     Asset:
       name: assetId
       in: path

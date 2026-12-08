@@ -182,6 +182,13 @@ function revisionPhase(state) {
 function correction(state, input, policy, now) {
   const reopened = revisionPhase(state);
   const receipt = intakeDetails(input, policy, now);
+  if (state.lineage && (receipt.receivedKg !== state.receipt.receivedKg || receipt.receivedAt !== state.receipt.receivedAt ||
+      receipt.contractRef !== state.receipt.contractRef || receipt.weightBasis !== state.receipt.weightBasis ||
+      JSON.stringify([...receipt.packIds].sort()) !== JSON.stringify([...state.receipt.packIds].sort()) ||
+      Number(input.expectedAssets) !== state.lot.expectedAssets ||
+      input.chemistry !== state.lot.chemistry)) {
+    fail(409, 'Use the site lineage exception process for changes to allocated pack IDs, weight or provenance.');
+  }
   if ([...state.reports, ...(state.navigatorLinks ?? [])].some(report => !receipt.packIds.includes(report.assetId))) {
     fail(409, 'A linked report still refers to a battery in the existing pack list.');
   }
@@ -308,6 +315,13 @@ function transfer(state, input, policy, now) {
 function processLot(state, input, policy, now) {
   requireReady(state, policy, now);
   if (state.lot.stage !== 'processing' || !state.transfer) fail(409, 'Record the authorized custody transfer first.');
+  const processing = measuredProcessing(state, input, policy, now);
+  const { weightDifferenceKg, ...record } = processing;
+  const lot = { ...state.lot, stage: 'settlement', processing };
+  return { state: { ...state, lot, process: record }, reason: 'Recipient weight and processing batch recorded', details: { processing, source: record } };
+}
+
+function measuredProcessing(state, input, policy, now) {
   if (input.weightBasis !== state.transfer.weightBasis) fail(422, 'Acceptance weight must use the dispatch weight basis.');
   const acceptedAt = time(input.acceptedAt, 'acceptance time', now);
   if (acceptedAt < state.transfer.dispatchedAt) fail(422, 'Acceptance must follow dispatch.');
@@ -333,14 +347,45 @@ function processLot(state, input, policy, now) {
     ...(massBalance ? { massBalance } : {}),
     weightBasis: policy.weightBasis
   };
-  const roundedDifference = Math.round((state.transfer.dispatchKg - acceptedKg) * 1000) / 1000;
-  const lot = { ...state.lot, stage: 'settlement', processing: { ...record, weightDifferenceKg: roundedDifference } };
-  return { state: { ...state, lot, process: record }, reason: 'Recipient weight and processing batch recorded', details: { processing: lot.processing, source: record } };
+  return { ...record, weightDifferenceKg: Math.round((state.transfer.dispatchKg - acceptedKg) * 1000) / 1000 };
+}
+
+function requestProcessingCorrection(state, input, actor, policy, now) {
+  if (state.lot.stage !== 'settlement' || !state.process || !state.transfer || state.processingCorrection) {
+    fail(409, 'Request one correction at a time before final settlement.');
+  }
+  const pending = {
+    proposal: measuredProcessing(state, input, policy, now), previous: state.lot.processing,
+    reference: required(input.reference, 'source correction reference'),
+    reason: required(input.reason, 'processing correction reason', 400),
+    requestedAt: now, requestedBy: actor.username
+  };
+  return { state: { ...state, processingCorrection: pending }, reason: 'Processing correction submitted', details: { correction: pending } };
+}
+
+function reviewProcessingCorrection(state, input, actor, policy, now) {
+  const correction = state.processingCorrection;
+  if (state.lot.stage !== 'settlement' || !correction) fail(409, 'There is no pending processing correction for review.');
+  if (correction.requestedBy === actor.username) fail(403, 'An independent reviewer must decide this correction.');
+  if (!['approve', 'reject'].includes(input.decision)) fail(422, 'Approve or reject the requested correction.');
+  const reason = required(input.reason, 'correction review reason', 400);
+  const decisionRef = required(input.decisionRef, 'correction review reference');
+  const outcome = { correction, decision: input.decision, decisionRef, reason, reviewer: actor.username, reviewedAt: now };
+  const updated = { ...state, processingCorrection: null };
+  if (input.decision === 'reject') return { state: updated, reason: 'Processing correction rejected', details: outcome };
+  requireReady(state, policy, now);
+  const { weightDifferenceKg, ...process } = correction.proposal;
+  return {
+    state: { ...updated, process, lot: { ...state.lot, processing: correction.proposal }, finance: null },
+    reason: 'Processing correction approved',
+    details: { ...outcome, financeInvalidated: state.finance !== null }
+  };
 }
 
 function settle(state, input, actor, policy, now) {
   requireReady(state, policy, now);
   if (state.lot.stage !== 'settlement') fail(409, 'Record the processing batch before settlement.');
+  if (state.processingCorrection) fail(409, 'Resolve the pending processing correction before settlement.');
   basis(input, policy);
   const status = input.status;
   if (!['partial', 'disputed', 'final'].includes(status)) fail(422, 'Choose partial, disputed, or final settlement.');
@@ -398,10 +443,12 @@ function advance(state, action, input, actor, policy, now) {
     case 'approve': return approve(state, input, actor, policy, now);
     case 'handoff': return transfer(state, input, policy, now);
     case 'processing': return processLot(state, input, policy, now);
+    case 'request-processing-correction': return requestProcessingCorrection(state, input, actor, policy, now);
+    case 'review-processing-correction': return reviewProcessingCorrection(state, input, actor, policy, now);
     case 'settlement': return settle(state, input, actor, policy, now);
     case 'refer': return refer(state, input, actor, policy, now);
     default: fail(404, 'This operation is unavailable.');
   }
 }
 
-module.exports = { PilotError, fail, object, required, createState, gate, advance, policyVersion };
+module.exports = { PilotError, fail, object, required, decimal, createState, gate, advance, policyVersion };

@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const number = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3 });
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
 const stages = ['review', 'handoff', 'processing', 'settlement', 'closed'];
-const stageLabels = { intake: 'Intake', review: 'Review', handoff: 'Custody', processing: 'Processing', settlement: 'Settlement', closed: 'Closed' };
+const stageLabels = { intake: 'Intake', review: 'Review', handoff: 'Custody', processing: 'Processing', settlement: 'Settlement', closed: 'Closed', reconfigured: 'Reconfigured' };
 let session;
 let selected;
 let offset = 0;
@@ -201,6 +201,31 @@ function drawLot(lot) {
   gate.append(node('strong', lot.next.owner + ' · ' + lot.next.label),
     node('p', lot.stage === 'closed' ? 'The finance reference and custody record are available in the activity history.' : lot.gate.detail));
   const boxes = node('div', undefined, 'record-grid');
+  if (lot.lineage || lot.supersededBy) {
+    const family = node('section', undefined, 'record-box');
+    family.append(node('h3', 'Lot lineage'));
+    for (const [heading, record, ids] of [
+      ['Source lots', lot.lineage, lot.lineage?.parents],
+      ['Resulting lots', lot.supersededBy, lot.supersededBy?.children]
+    ]) {
+      if (!record) continue;
+      const actions = node('div', undefined, 'button-row');
+      for (const id of ids) actions.append(button(id, () => openLot(id)));
+      family.append(node('p', heading + ' · ' + record.reference), actions);
+    }
+    if (lot.supersededBy) family.append(node('p', 'Weights on this historical record are retained for audit.'));
+    boxes.append(family);
+  }
+  if (lot.processingCorrection) {
+    const { proposal, previous, reference, reason, requestedBy } = lot.processingCorrection;
+    boxes.append(box('Pending processing correction', [
+      ['Requested by', requestedBy], ['Source record', reference], ['Reason', reason],
+      ['Accepted weight', kilos(previous.acceptedKg) + ' → ' + kilos(proposal.acceptedKg)],
+      ['Reported output', kilos(previous.outputKg) + ' → ' + kilos(proposal.outputKg)],
+      ['Recovered product', kilos(previous.massBalance?.recoveredKg) + ' → ' + kilos(proposal.massBalance?.recoveredKg)],
+      ['Separate residue', kilos(previous.massBalance?.residueKg) + ' → ' + kilos(proposal.massBalance?.residueKg)]
+    ]));
+  }
   const receiving = box('Receiving and evidence', [
     ['Receiving record', lot.receivingReference], ['Contract', lot.intake.contractRef],
     ['Expected packs', String(lot.expected)], ['Linked reports', String(lot.reports.length)],
@@ -288,11 +313,15 @@ const modes = {
   'correct-intake': 'Correct receiving',
   'link-evidence': 'Link assessment file',
   'link-navigator': 'Link signed Navigator record',
+  'split-lot': 'Split lot',
+  'merge-lots': 'Merge with another lot',
   safety: 'Record site safety decision',
   quote: 'Record quote version',
   approve: 'Record site disposition',
   handoff: 'Record custody transfer',
   processing: 'Record accepted weight',
+  'request-processing-correction': 'Request processing correction',
+  'review-processing-correction': 'Review processing correction',
   settlement: 'Record settlement',
   refer: 'Record engineering referral'
 };
@@ -305,12 +334,18 @@ function drawActions(lot) {
   if (role === 'intake' && beforeTransfer) choices.push('correct-intake');
   if (role === 'engineer' && beforeTransfer) choices.push('link-evidence', 'link-navigator');
   if (role === 'engineer' && lot.stage === 'review' && lot.gate.code === 'engineering') choices.push('refer');
-  if (role === 'ehs' && lot.stage !== 'closed' && lot.safety?.status !== 'hold') choices.push('safety');
+  if (role === 'ehs' && !['closed', 'reconfigured'].includes(lot.stage) && lot.safety?.status !== 'hold') choices.push('safety');
   if (role === 'finance' && lot.stage === 'review') choices.push('quote');
   if (role === 'reviewer' && lot.stage === 'review' && lot.gate.code === 'ready' && lot.quote?.contractRef === lot.intake.contractRef) choices.push('approve');
+  if (role === 'reviewer' && beforeTransfer && lot.gate.code !== 'hold' && lot.packIds.length === lot.expected) {
+    if (lot.packIds.length > 1) choices.push('split-lot');
+    choices.push('merge-lots');
+  }
   if (role === 'dispatch' && lot.stage === 'handoff' && lot.gate.code === 'ready') choices.push('handoff');
   if (role === 'processing' && lot.stage === 'processing' && lot.gate.code === 'ready') choices.push('processing');
-  if (role === 'finance' && lot.stage === 'settlement' && lot.gate.code === 'ready') choices.push('settlement');
+  if (role === 'processing' && lot.stage === 'settlement' && !lot.processingCorrection) choices.push('request-processing-correction');
+  if (role === 'reviewer' && lot.processingCorrection) choices.push('review-processing-correction');
+  if (role === 'finance' && lot.stage === 'settlement' && lot.gate.code === 'ready' && !lot.processingCorrection) choices.push('settlement');
   const bar = node('div', undefined, 'button-row');
   const area = node('div');
   for (const action of choices) {
@@ -370,6 +405,18 @@ function receivingFields(lot) {
 
 function actionFields(action, lot) {
   switch (action) {
+    case 'split-lot': return [
+      ['firstId', 'First resulting lot ID'], ['firstName', 'First lot name'], ['firstKg', 'First allocated weight (kg)', 'number'],
+      ['firstPacks', 'First lot pack IDs', 'textarea', lot.packIds[0]],
+      ['secondId', 'Second resulting lot ID'], ['secondName', 'Second lot name'], ['secondKg', 'Second allocated weight (kg)', 'number'],
+      ['secondPacks', 'Second lot pack IDs', 'textarea', lot.packIds.slice(1).join(', ')],
+      ['reference', 'Approved allocation record'], ['reason', 'Allocation reason', 'textarea']
+    ];
+    case 'merge-lots': return [
+      ['otherId', 'Other source lot ID'], ['otherRevision', 'Other source revision', 'number'],
+      ['mergedId', 'Resulting lot ID'], ['mergedName', 'Resulting lot name'],
+      ['reference', 'Approved allocation record'], ['reason', 'Allocation reason', 'textarea']
+    ];
     case 'correct-intake': return receivingFields(lot);
     case 'link-navigator': return [
       ['assetId', 'Received pack identifier', 'select', undefined, lot.packIds.map(id => [id, id])],
@@ -398,15 +445,13 @@ function actionFields(action, lot) {
       ['dispatchKg', 'Dispatched net weight (kg)', 'number', lot.receivedKg],
       ['dispatchedAt', 'Dispatch time (ISO with time zone)', 'text', currentTime()]
     ];
-    case 'processing': return [
-      ['acceptedRef', 'Recipient acknowledgement reference'], ['batchRef', 'Processing batch reference'],
-      ['acceptedKg', 'Accepted net weight (kg)', 'number'],
-      optional('outputKg', 'Reported output weight (kg)', 'number'),
-      optional('outputRef', 'Output source record'),
-      optional('recoveredKg', 'Recovered product within reported output (kg)', 'number'),
-      optional('residueKg', 'Separate weighed residue outside reported output (kg)', 'number'),
-      optional('balanceRef', 'Mass-balance source record'),
-      ['acceptedAt', 'Acceptance time (ISO with time zone)', 'text', currentTime()]
+    case 'processing': return processingFields();
+    case 'request-processing-correction': return [
+      ...processingFields(lot.processing), ['reference', 'Source correction record'], ['reason', 'Why the record changed', 'textarea']
+    ];
+    case 'review-processing-correction': return [
+      ['decision', 'Correction review outcome', 'select', 'reject', [['reject', 'Reject correction'], ['approve', 'Approve correction']]],
+      ['decisionRef', 'Independent review record'], ['reason', 'Review reason', 'textarea']
     ];
     case 'settlement': return [
       ['status', 'Settlement status', 'select', 'partial', [['partial', 'Partial'], ['disputed', 'Disputed'], ['final', 'Final']]],
@@ -417,6 +462,20 @@ function actionFields(action, lot) {
     ];
     case 'refer': return [['reference', 'Site engineering referral'], ['reason', 'Reason for referral', 'textarea']];
   }
+}
+
+function processingFields(record) {
+  return [
+    ['acceptedRef', 'Recipient acknowledgement reference', 'text', record?.acceptedRef],
+    ['batchRef', 'Processing batch reference', 'text', record?.batchRef],
+    ['acceptedKg', 'Accepted net weight (kg)', 'number', record?.acceptedKg],
+    optional('outputKg', 'Reported output weight (kg)', 'number', record?.outputKg),
+    optional('outputRef', 'Output source record', 'text', record?.outputRef),
+    optional('recoveredKg', 'Recovered product within reported output (kg)', 'number', record?.massBalance?.recoveredKg),
+    optional('residueKg', 'Separate weighed residue outside reported output (kg)', 'number', record?.massBalance?.residueKg),
+    optional('balanceRef', 'Mass-balance source record', 'text', record?.massBalance?.reference),
+    ['acceptedAt', 'Acceptance time (ISO with time zone)', 'text', record?.acceptedAt ?? currentTime()]
+  ];
 }
 
 async function encodeFile(file) {
@@ -463,9 +522,21 @@ function actionForm(target, heading, fields, configure, onSaved) {
 }
 
 function showOperation(area, action, lot) {
-  area.replaceChildren(actionForm('/api/lots/' + lot.id + '/' + action, modes[action], actionFields(action, lot), async values => {
+  const allocating = ['split-lot', 'merge-lots'].includes(action);
+  area.replaceChildren(actionForm('/api/lots/' + lot.id + '/' + (allocating ? 'reconfigure' : action), modes[action], actionFields(action, lot), async values => {
     const { assessment, ...ordinary } = values;
     const { weightBasis, currency, taxBasis, revision: procedure } = session.policy;
+    if (allocating) {
+      const sources = [{ id: lot.id, revision: lot.revision }];
+      const { reference, reason } = values;
+      if (action === 'merge-lots') {
+        sources.push({ id: values.otherId, revision: Number(values.otherRevision) });
+        return { kind: 'merge', sources, reference, reason, procedure, outputs: [{ id: values.mergedId, name: values.mergedName }] };
+      }
+      const outputs = ['first', 'second'].map(key => ({ id: values[key + 'Id'], name: values[key + 'Name'],
+        receivedKg: values[key + 'Kg'], packIds: values[key + 'Packs'].split(/[|,\n]/).map(pack => pack.trim()).filter(Boolean) }));
+      return { kind: 'split', sources, reference, reason, procedure, outputs };
+    }
     const base = { ...ordinary, revision: lot.revision, weightBasis, currency, taxBasis, procedure };
     return assessment ? { ...base, ...await encodeFile(assessment) } : base;
   }, result => openLot(result.id)));
