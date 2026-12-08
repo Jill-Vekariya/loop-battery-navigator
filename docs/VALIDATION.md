@@ -19,12 +19,17 @@ The suite also checks DC-to-AC power comparison, measured-energy calculations wi
 | Area | Recorded result |
 | --- | --- |
 | Five fictional scenario selections and displayed routes | Passed |
-| Form editing, navigation and responsive presentation | Exercised manually |
+| Form editing and navigation | Passed in Chrome |
+| Responsive presentation | Responsive CSS implemented; desktop visually checked; mobile device testing not performed |
 | Local record saving and reopening | Exercised manually |
 | JSON import with omitted efficiency | Passed; the value remained missing and application review was required |
-| Automated capture of an exported report download | Timed out; successful downloaded-file capture was not confirmed |
+| Public-site JSON report download | Passed in Chrome; completed download captured |
+| Reimport of the downloaded public-site report | Passed; asset DEMO-LFP-001, 80% capacity retention and second-life-candidate route preserved |
+| Master prompt on the published repository subpath | Loaded successfully |
 
-JSON export and print actions are implemented. The timed-out download capture must not be represented as a confirmed export round trip or complete end-to-end coverage. To close that gap, download a report in a normal browser, inspect its contents, then reimport it and compare the resulting input and route. Record the browser, commit and result.
+The first automated download-capture attempt on the localhost preview timed out. The public GitHub Pages download and reimport were subsequently verified successfully in Chrome on 2026-12-08 against commit `6f90c10100fb9a93d2d7a7c529b3cab63fda9fd9`. The initial [GitHub Actions run](https://github.com/Jill-Vekariya/loop-battery-navigator/actions/runs/48004194766) passed application validation, artifact packaging and publication.
+
+The print-report action is implemented but print-output capture was not tested. These checks do not establish complete coverage of every browser or user journey.
 
 ## Limits and regression practice
 

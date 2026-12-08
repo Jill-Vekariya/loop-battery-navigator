@@ -14,7 +14,9 @@ Visit [http://127.0.0.1:3000](http://127.0.0.1:3000). Serve the site over HTTP i
 
 ## GitHub Pages
 
-The intended repository is `Jill-Vekariya/loop-battery-navigator`. Its expected project-site address is `https://jill-vekariya.github.io/loop-battery-navigator/`. Treat that address as a deployment target until the workflow and page have been checked successfully.
+The public repository is [Jill-Vekariya/loop-battery-navigator](https://github.com/Jill-Vekariya/loop-battery-navigator). The deployed application is [https://jill-vekariya.github.io/loop-battery-navigator/](https://jill-vekariya.github.io/loop-battery-navigator/).
+
+The [initial deployment workflow](https://github.com/Jill-Vekariya/loop-battery-navigator/actions/runs/48004194766) completed all three jobs successfully on 2026-12-08. The public application and master prompt were checked in Chrome, including a downloaded JSON report reimported into the application.
 
 1. Push the reviewed source and lockfile to the repository.
 2. In repository **Settings → Pages**, choose **GitHub Actions** as the source.
@@ -26,7 +28,7 @@ The workflow uses GitHub’s supplied token and Pages permissions; it requires n
 
 ## Release checklist
 
-Check all five scenario routes, missing-field behavior, browser saving/reopening and a representative JSON import. Confirm the public-demonstration labeling and absence of sensitive material. Review the known download-test limitation in [VALIDATION.md](VALIDATION.md); verify a real downloaded file before claiming download coverage.
+Check all five scenario routes, missing-field behavior, browser saving/reopening and a representative JSON import. Confirm the public-demonstration labeling and absence of sensitive material. Use the [validation record](VALIDATION.md) as the baseline, and recheck the affected report/import flow when changing serialization.
 
 Pages serves a public static site. It does not add authentication, a private database or production engineering controls. Publishing it does not change those limitations.
 

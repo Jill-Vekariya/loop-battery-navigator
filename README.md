@@ -16,7 +16,11 @@ npm run dev
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000). No API keys or external packages are required. Stop the development server with `Ctrl+C`.
 
-The repository is prepared for GitHub Pages. See [deployment instructions](docs/DEPLOYMENT.md) to publish and confirm the actual URL.
+**Live demo:** [Open the Battery Decision Navigator](https://jill-vekariya.github.io/loop-battery-navigator/)
+
+**Source:** [Jill-Vekariya/loop-battery-navigator](https://github.com/Jill-Vekariya/loop-battery-navigator)
+
+Pushes to `main` run verification before GitHub Pages publication. See the [deployment guide](docs/DEPLOYMENT.md).
 
 ## What you can explore
 
@@ -30,7 +34,7 @@ The repository is prepared for GitHub Pages. See [deployment instructions](docs/
 
 Change the form values to see the recommendation, reasons, missing evidence and calculations update. Safety failures take precedence. A favorable capacity percentage cannot override a hold, and adequate energy cannot compensate for insufficient power.
 
-The interface supports temporary photo previews, JSON import, local record saving, JSON export and a print-report action. Photos are neither saved nor exported. Saved records remain in that browser’s `localStorage`; they are not a shared or controlled audit trail. The download implementation has a remaining browser-verification limitation described in [validation](docs/VALIDATION.md).
+The interface supports temporary photo previews, JSON import, local record saving, JSON export and a print-report action. Photos are neither saved nor exported. Saved records remain in that browser’s `localStorage`; they are not a shared or controlled audit trail. The public-site JSON export/import round trip has been verified; see the [validation record](docs/VALIDATION.md).
 
 ## Implemented scope
 
@@ -46,7 +50,7 @@ The [master build prompt](public/master-prompt.txt) describes a broader future p
 - [Security and data handling](SECURITY.md)
 - [Contribution guidance](CONTRIBUTING.md)
 
-Only fictional or non-sensitive demonstration data belong in this public project. Do not commit real battery histories, customer records, credentials, patient information or private company documents.
+Only fictional or non-sensitive demonstration data belong in this public project. Do not commit real battery histories, customer records, credentials or private company documents.
 
 ## Licensing
 
