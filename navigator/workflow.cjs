@@ -84,8 +84,14 @@ function list(db, actor, params, now) {
   const queue = params.get('queue') === '1';
   const level = params.get('level') || null;
   const recommendation = params.get('recommendation');
-  const rows = db.prepare("SELECT asset_id FROM nav_assets WHERE organization_id=? AND site_id=? AND (?='' OR instr(lower(asset_id || ' ' || coalesce(json_extract(state,'$.serial'),'') || ' ' || coalesce(json_extract(state,'$.model'),'')),?)>0) " +
-    "AND (? IS NULL OR json_extract(state,'$.level')=?) ORDER BY updated_at DESC,asset_id").iterate(...store.scope(actor), q, q, level, level);
+  const selection = "FROM nav_assets WHERE organization_id=? AND site_id=? AND (?='' OR instr(lower(asset_id || ' ' || coalesce(json_extract(state,'$.serial'),'') || ' ' || coalesce(json_extract(state,'$.model'),'')),?)>0) " +
+    "AND (? IS NULL OR json_extract(state,'$.level')=?)";
+  const parameters = [...store.scope(actor), q, q, level, level];
+  const ordered = 'SELECT asset_id ' + selection + ' ORDER BY updated_at DESC,asset_id';
+  const needsAssessmentFilter = queue || Boolean(recommendation);
+  const pageSize = 30;
+  const rows = needsAssessmentFilter ? db.prepare(ordered).iterate(...parameters) :
+    db.prepare(ordered + ' LIMIT ? OFFSET ?').iterate(...parameters, pageSize, offset);
   const items = [];
   let total = 0;
   for (const row of rows) {
@@ -93,7 +99,7 @@ function list(db, actor, params, now) {
     const assessment = latest(db, actor, row.asset_id);
     const result = reviewerState(current, assessment);
     if ((queue && result.workflow_status !== 'AWAITING_APPROVAL') || (recommendation && recommendation !== result.recommendation_code)) continue;
-    if (total >= offset && items.length < 30) items.push({
+    if ((!needsAssessmentFilter || total >= offset) && items.length < pageSize) items.push({
       asset_id: row.asset_id, level: current.asset.level, model: result.confirmed_identity?.model ?? current.asset.model,
       serial: result.confirmed_identity?.serial ?? current.asset.serial, recommendation: result.recommendation_code,
       evidence_status: result.evidence_status, workflow: result.workflow_status, hold: result.safety_hold_status,
@@ -101,7 +107,8 @@ function list(db, actor, params, now) {
     });
     total++;
   }
-  return { items, total, offset, page_size: 30 };
+  if (!needsAssessmentFilter) total = db.prepare('SELECT count(*) AS total ' + selection).get(...parameters).total;
+  return { items, total, offset, page_size: pageSize };
 }
 
 function assess(db, actor, current, input, now) {
