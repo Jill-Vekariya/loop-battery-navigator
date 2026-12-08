@@ -1,0 +1,9 @@
+measure,definition,proposed_acceptance,baseline_period,baseline_lots,baseline_value,pilot_period,pilot_lots,pilot_value,evidence_reference,exceptions_or_missing,owner,decision
+Active admin minutes per lot,Median minutes spent on applicable matching workflows,At least 20 percent reduction,,,,,,,,,,
+Evidence completeness,Complete applicable lot records divided by reviewed lots,At least 95 percent,,,,,,,,,,
+Unauthorized hold bypasses,Observed attempts that proceeded without site authorization,Zero,,,,,,,,,,
+Avoidable repeat tests,Verified repeat tests per 100 comparable lots,Agree with site,,,,,,,,,,
+Avoidable extra pickups,Verified extra pickups per 100 comparable lots,Agree with site,,,,,,,,,,
+Mature settlement days,Median days from acceptance to reconciled settlement,Agree with site,,,,,,,,,,
+Direct cash benefit,Verified avoidable payments less added operating and setup costs,Finance sign-off,,,,,,,,,,
+Staff capacity,Verified net staff hours released reported separately from cash,Finance sign-off,,,,,,,,,,

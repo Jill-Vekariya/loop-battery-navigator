@@ -11,9 +11,16 @@
   "scripts": {
     "dev": "node scripts/serve.cjs",
     "start": "node scripts/serve.cjs",
-    "test": "node tests/engine.test.cjs",
+    "test": "node tests/engine.test.cjs && node --test tests/recycler.test.cjs",
     "check": "node scripts/check.cjs",
-    "verify": "npm test && npm run check"
+    "verify": "npm test && npm run check",
+    "pilot:seed": "node pilot/seed.cjs",
+    "pilot:start": "node pilot/server.cjs",
+    "pilot:demo": "node pilot/run-example.cjs",
+    "pilot:backup": "node pilot/backup.cjs",
+    "verify:pilot": "node --check pilot/web/pilot.js && node --test tests/pilot.test.cjs",
+    "navigator:seed": "node navigator/seed.cjs",
+    "verify:navigator": "node --test tests/navigator.test.cjs"
   },
   "keywords": [
     "ev-batteries",

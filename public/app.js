@@ -109,17 +109,34 @@
     });
     Object.keys(fieldGroups).forEach((name) => { $('step-' + name).hidden = name !== step; });
   }
-  function showTab(tab) {
-    ['assessment','saved','build'].forEach((name) => {
+  const views = {
+    recycler: 'Recycler overview', lots: 'Lot workbench', savings: 'Savings model',
+    pilot: 'Pilot & research', assessment: 'Battery assessment', saved: 'Saved assessments',
+    build: 'Product blueprint'
+  };
+  const navTabs = [...document.querySelectorAll('[data-tab]')];
+
+  function showTab(tab, updateHash = true) {
+    if (!Object.hasOwn(views, tab)) tab = 'recycler';
+    navTabs.forEach((button) => {
+      const name = button.dataset.tab;
       $(name).hidden = name !== tab;
-      const button = $('tab-' + name);
       button.classList.toggle('active', name === tab);
       button.setAttribute('aria-selected', String(name === tab));
+      button.tabIndex = name === tab ? 0 : -1;
+      button.title = views[name];
     });
-    $('page-name').textContent = {assessment:'Battery assessment',saved:'Saved assessments',build:'Product blueprint'}[tab];
+    $('page-name').textContent = views[tab];
+    $('new-assessment').hidden = tab !== 'assessment';
+    $('topbar-pilot').hidden = tab === 'assessment' || tab === 'pilot';
     if (tab === 'saved') renderSaved();
     if (tab === 'build') loadPrompt().catch(() => {});
-    window.scrollTo({top:0,behavior:'smooth'});
+    if (updateHash && location.hash !== '#' + tab) history.pushState(null, '', '#' + tab);
+    window.scrollTo({ top: 0 });
+  }
+
+  function showLocationTab() {
+    showTab(location.hash.slice(1), false);
   }
   function removePhoto() {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
@@ -305,6 +322,16 @@
       container.append(card);
     });
   }
+  function openImportedInput(data) {
+    const imported = Object.assign({}, engine.defaults, data);
+    numericKeys.forEach((key) => {
+      if (!Object.prototype.hasOwnProperty.call(data, key)) imported[key] = null;
+    });
+    populate(imported);
+    showTab('assessment');
+    selectStep('identity');
+  }
+
   async function importFile(file) {
     if (!file) return;
     if (file.size > 1024*1024) { notify('Choose a JSON file smaller than 1 MB.',true); return; }
@@ -322,13 +349,7 @@
         if (!numericKeys.includes(key) && value !== null && typeof value !== 'string') throw new Error('Field ' + key + ' must contain text.');
         if (typeof value === 'string' && value.length > 2000) throw new Error('Field ' + key + ' is too long.');
       });
-      const imported = Object.assign({}, engine.defaults, data);
-      numericKeys.forEach((key) => {
-        if (!Object.prototype.hasOwnProperty.call(data, key)) imported[key] = null;
-      });
-      populate(imported);
-      showTab('assessment');
-      selectStep('identity');
+      openImportedInput(data);
       notify('JSON imported and assessed. Values are entered evidence, not verified measurements.');
     } catch (error) { notify('Import failed: ' + (error.message || 'Invalid JSON file.'),true); }
   }
@@ -374,14 +395,41 @@
   readRecords();
   populate(engine.samples.candidate,'candidate');
   $('engine-version').textContent = engine.version + ' · Demonstration only';
-  document.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click',() => showTab(button.dataset.tab)));
+  navTabs.forEach((button, index) => {
+    button.addEventListener('click', () => showTab(button.dataset.tab));
+    button.addEventListener('keydown', (event) => {
+      const next = {
+        ArrowDown: (index + 1) % navTabs.length,
+        ArrowRight: (index + 1) % navTabs.length,
+        ArrowUp: (index + navTabs.length - 1) % navTabs.length,
+        ArrowLeft: (index + navTabs.length - 1) % navTabs.length,
+        Home: 0,
+        End: navTabs.length - 1
+      }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      showTab(navTabs[next].dataset.tab);
+      navTabs[next].focus();
+    });
+  });
+  document.querySelectorAll('[data-go]').forEach((button) => button.addEventListener('click', () => {
+    showTab(button.dataset.go);
+    $('tab-' + button.dataset.go).focus({ preventScroll: true });
+  }));
+  window.addEventListener('loop:open-assessment', (event) => {
+    openImportedInput(event.detail);
+    notify('Opened a copy of the linked evidence. Export an updated report to revise the lot record before disposition.');
+  });
+  window.addEventListener('hashchange', showLocationTab);
+  window.addEventListener('popstate', showLocationTab);
+  showLocationTab();
   document.querySelectorAll('[data-step]').forEach((button) => button.addEventListener('click',() => selectStep(button.dataset.step)));
   document.querySelectorAll('[data-sample]').forEach((button) => button.addEventListener('click',() => { populate(engine.samples[button.dataset.sample],button.dataset.sample); selectStep(button.dataset.sample === 'hold' ? 'evidence' : button.dataset.sample === 'mismatch' ? 'application' : 'identity'); notify('Loaded a synthetic demonstration scenario.'); }));
   $('assessment-form').addEventListener('input',() => { document.querySelectorAll('[data-sample]').forEach((button) => button.classList.remove('selected')); assess(); });
   $('assessment-form').addEventListener('change',assess);
   $('assessment-form').addEventListener('submit',(event) => { event.preventDefault(); assess(); notify('Assessment updated. Engineering review remains required.'); });
   $('new-assessment').addEventListener('click',() => { populate(engine.defaults); selectStep('identity'); showTab('assessment'); $('field-id').focus(); notify('New assessment. All evidence starts as unknown.'); });
-  document.querySelector('.brand').addEventListener('click',(event) => { event.preventDefault(); showTab('assessment'); });
+  document.querySelector('.brand').addEventListener('click',(event) => { event.preventDefault(); showTab('recycler'); });
   $('photo-button').addEventListener('click',() => $('photo-file').click());
   $('remove-photo').addEventListener('click',removePhoto);
   $('photo-file').addEventListener('change',() => {

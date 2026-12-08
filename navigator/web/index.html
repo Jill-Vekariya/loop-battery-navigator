@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#103035">
+  <title>Assessment workspace · Loop Engineering</title>
+  <link rel="stylesheet" href="/navigator.css">
+  <script src="/navigator-assessment.js" defer></script>
+  <script src="/navigator-views.js" defer></script>
+  <script src="/navigator-forms.js" defer></script>
+  <script src="/navigator-app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="rail">
+      <a class="brand" href="/navigator"><span class="brand-mark" aria-hidden="true">∞</span><span class="brand-line">Loop Engineering<small>BATTERY NAVIGATOR</small></span></a>
+      <nav aria-label="Navigator workspace" id="navigation" hidden>
+        <button type="button" data-page="assets">Asset register</button>
+        <button type="button" data-page="intake" id="intake-nav">Guided intake</button>
+        <button type="button" data-page="queue">Review queue</button>
+        <button type="button" data-page="configuration">Configuration</button>
+      </nav>
+      <p class="rail-foot"><a href="/">Open recycler lot workspace</a></p>
+    </aside>
+    <div class="content">
+      <header class="toolbar split">
+        <strong id="page-title">Assessment workspace</strong>
+        <div id="account-bar" class="actions" hidden><span id="account-name"></span><button type="button" class="button quiet" id="sign-out">Sign out</button></div>
+      </header>
+      <main class="wrap stack" id="main">
+        <p class="notice" role="status">Opening workspace…</p>
+      </main>
+    </div>
+  </div>
+  <noscript>JavaScript is required to use this workspace.</noscript>
+</body>
+</html>
