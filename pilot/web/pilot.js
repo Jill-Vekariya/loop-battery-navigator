@@ -216,7 +216,14 @@ function drawLot(lot) {
       ['Custody reference', lot.transfer?.transferRef], ['Destination', lot.transfer?.destination],
       ['Dispatched', kilos(lot.transfer?.dispatchKg)], ['Accepted', kilos(lot.processing?.acceptedKg)],
       ['Dispatch less accepted', kilos(lot.weightDifferenceKg)], ['Output', kilos(lot.processing?.outputKg)],
-      ['Processing batch', lot.processing?.batchRef]
+      ['Processing batch', lot.processing?.batchRef],
+      ...(lot.processing?.massBalance ? [
+        ['Recovered product', kilos(lot.processing.massBalance.recoveredKg)],
+        ['Separate residue', kilos(lot.processing.massBalance.residueKg)],
+        ['Unaccounted mass', kilos(lot.processing.massBalance.unaccountedKg)],
+        ['Recovered mass / accepted mass', lot.processing.massBalance.recoveryPct + '%'],
+        ['Mass-balance reference', lot.processing.massBalance.reference]
+      ] : [])
     ])
   );
   if (session.canReadFinancial) {
@@ -244,6 +251,18 @@ function drawLot(lot) {
     evidence.append(files);
     boxes.append(evidence);
   }
+  if (lot.navigatorLinks.length && session.canReadEvidence) {
+    const linked = node('section', undefined, 'record-box');
+    linked.append(node('h3', 'Signed Navigator records'));
+    const links = node('ul');
+    for (const entry of lot.navigatorLinks) {
+      const row = node('li');
+      row.append(link(entry.assetId + ' · ' + entry.decision, '/navigator?asset=' + encodeURIComponent(entry.assetId)));
+      links.append(row);
+    }
+    linked.append(links);
+    boxes.append(linked);
+  }
   panel.replaceChildren(header, timeline, gate, boxes, drawActions(lot), drawHistory(lot));
 }
 
@@ -268,6 +287,7 @@ function drawHistory(lot) {
 const modes = {
   'correct-intake': 'Correct receiving',
   'link-evidence': 'Link assessment file',
+  'link-navigator': 'Link signed Navigator record',
   safety: 'Record site safety decision',
   quote: 'Record quote version',
   approve: 'Record site disposition',
@@ -283,7 +303,7 @@ function drawActions(lot) {
   const beforeTransfer = lot.stage === 'review' || lot.stage === 'handoff';
   const role = session.role;
   if (role === 'intake' && beforeTransfer) choices.push('correct-intake');
-  if (role === 'engineer' && beforeTransfer) choices.push('link-evidence');
+  if (role === 'engineer' && beforeTransfer) choices.push('link-evidence', 'link-navigator');
   if (role === 'engineer' && lot.stage === 'review' && lot.gate.code === 'engineering') choices.push('refer');
   if (role === 'ehs' && lot.stage !== 'closed' && lot.safety?.status !== 'hold') choices.push('safety');
   if (role === 'finance' && lot.stage === 'review') choices.push('quote');
@@ -351,6 +371,10 @@ function receivingFields(lot) {
 function actionFields(action, lot) {
   switch (action) {
     case 'correct-intake': return receivingFields(lot);
+    case 'link-navigator': return [
+      ['assetId', 'Received pack identifier', 'select', undefined, lot.packIds.map(id => [id, id])],
+      ['reason', 'Engineering linkage reason', 'textarea']
+    ];
     case 'link-evidence': return [
       ['assessment', 'Battery Navigator JSON', 'file'], ['identityRef', 'Label or identity confirmation reference'],
       ['instrumentRef', 'Instrument or approved source reference'], ['conditions', 'Test conditions reference'],
@@ -378,7 +402,11 @@ function actionFields(action, lot) {
       ['acceptedRef', 'Recipient acknowledgement reference'], ['batchRef', 'Processing batch reference'],
       ['acceptedKg', 'Accepted net weight (kg)', 'number'],
       optional('outputKg', 'Reported output weight (kg)', 'number'),
-      optional('outputRef', 'Output source record'), ['acceptedAt', 'Acceptance time (ISO with time zone)', 'text', currentTime()]
+      optional('outputRef', 'Output source record'),
+      optional('recoveredKg', 'Recovered product within reported output (kg)', 'number'),
+      optional('residueKg', 'Separate weighed residue outside reported output (kg)', 'number'),
+      optional('balanceRef', 'Mass-balance source record'),
+      ['acceptedAt', 'Acceptance time (ISO with time zone)', 'text', currentTime()]
     ];
     case 'settlement': return [
       ['status', 'Settlement status', 'select', 'partial', [['partial', 'Partial'], ['disputed', 'Disputed'], ['final', 'Final']]],

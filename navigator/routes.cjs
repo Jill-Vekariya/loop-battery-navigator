@@ -27,7 +27,7 @@ const uuid = '([a-f0-9-]{36})';
 const assetPath = '/api/navigator/assets/([A-Za-z0-9_.-]{3,48})';
 const assetRoute = new RegExp('^' + assetPath + '$');
 const docRoute = new RegExp('^' + assetPath + '/evidence/' + uuid + '(?:/(preview|normalized|ocr))?$');
-const assetAction = new RegExp('^' + assetPath + '/(correct|evidence|resolve-evidence|assessment|decision|hold-release|passport)$');
+const assetAction = new RegExp('^' + assetPath + '/(correct|evidence|resolve-evidence|assessment|decision|hold-release|passport|brief)$');
 const archiveRoute = new RegExp('^/api/navigator/imports/' + uuid + '$');
 const ruleRoute = /^\/api\/navigator\/procedures\/([A-Za-z0-9_.-]{3,64})\/(review|activate)$/;
 const templates = {
@@ -74,6 +74,14 @@ async function route({ db, account, url, req, res, now, respond, attachment, req
       return attachment(res, 'application/json; charset=utf-8', 'Loop_' + action[1].toUpperCase() + '_passport.json',
         Buffer.from(JSON.stringify(workflow.passport(db, account, action[1].toUpperCase(), now), null, 2) + '\n'));
     }
+    if (action?.[2] === 'brief') {
+      const { result, revision } = workflow.detail(db, account, action[1].toUpperCase(), now);
+      return respond(res, 200, {
+        version: 'loop-evidence-brief-v1', asset_id: result.asset_id, revision, assessment_id: result.assessment_id,
+        rule_version: result.rule_version, recommendation: result.recommendation_code, safety: result.safety_hold_status,
+        reasons: result.reasons, missing_information: result.missing_information, next_actions: result.next_actions
+      });
+    }
     if (archive) {
       return attachment(res, 'application/octet-stream', 'intake_' + archive[1] + '_original.csv',
         Buffer.from(store.importFile(db, account, archive[1])));
@@ -96,7 +104,7 @@ async function route({ db, account, url, req, res, now, respond, attachment, req
       '/api/navigator/procedures': () => store.addRule(db, account, input, now),
       '/api/navigator/users': () => store.manageUser(db, account, input, now)
     };
-    if (!Object.hasOwn(writers, target) && (!action || action[2] === 'passport') && !rule) fail(404, 'Navigator route not found.');
+    if (!Object.hasOwn(writers, target) && (!action || ['passport', 'brief'].includes(action[2])) && !rule) fail(404, 'Navigator route not found.');
     const input = await requestBody(req, action?.[2] === 'evidence' ? 768 * 1024 : undefined);
     const result = transactions.execute(db, account, req.headers['idempotency-key'], target, input, () => {
       if (Object.hasOwn(writers, target)) return writers[target]();

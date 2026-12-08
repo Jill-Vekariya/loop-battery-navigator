@@ -5,10 +5,12 @@ const intake = require('../public/recycler-import.js');
 const workflow = require('./workflow.cjs');
 const { transaction } = require('./database.cjs');
 const { sha256 } = require('./security.cjs');
+const navigator = require('../navigator/workflow.cjs');
 
 const actionRoles = Object.freeze({
   'correct-intake': 'intake',
   'link-evidence': 'engineer',
+  'link-navigator': 'engineer',
   safety: 'ehs',
   quote: 'finance',
   approve: 'reviewer',
@@ -124,6 +126,20 @@ function apply(db, actor, lotId, action, input, now) {
   const row = findLot(db, actor, lotId);
   if (!Number.isInteger(input.revision) || input.revision !== row.revision) workflow.fail(409, 'This lot changed. Refresh it before saving your draft.');
   const old = JSON.parse(row.state);
+  if (action === 'link-navigator') {
+    const id = workflow.required(input.assetId, 'received pack identifier', 48).toUpperCase();
+    if (!old.receipt.packIds.includes(id)) workflow.fail(422, 'Choose a pack identifier recorded at receiving.');
+    const reference = navigator.routingReference(db, actor, id, now);
+    if (reference.level !== 'pack' || reference.reviewerStatus !== 'REVIEWED' ||
+        (reference.chemistry !== null && reference.chemistry !== old.lot.chemistry)) {
+      workflow.fail(409, 'The pack needs a current, signed Navigator record with compatible identity.');
+    }
+    input = { ...input, reference };
+  }
+  if (['approve', 'handoff', 'processing', 'settlement'].includes(action) || (action === 'safety' && input.status === 'cleared')) {
+    const issue = navigatorGate(db, actor, old, now);
+    if (issue) workflow.fail(409, issue.detail);
+  }
   const result = workflow.advance(old, action, input, actor, policy(actor), now);
   const next = clean(result.state);
   const revision = row.revision + 1;
@@ -158,9 +174,27 @@ function execute(db, actor, key, route, body, operation) {
   });
 }
 
-function summary(row, state, actor, now) {
+function navigatorGate(db, actor, state, now) {
+  let issue = null;
+  for (const link of state.navigatorLinks ?? []) {
+    const current = navigator.routingReference(db, actor, link.assetId, now);
+    if (current.safety === 'ACTIVE') return { code: 'hold', label: 'Navigator safety hold', owner: 'EHS',
+      detail: 'A linked Navigator pack has an active hold. Follow the controlled EHS workflow.' };
+    if (current.fingerprint !== link.fingerprint || current.assessmentId !== link.assessmentId || current.reviewerStatus !== 'REVIEWED') {
+      issue ??= { code: 'evidence', label: 'Navigator assessment changed', owner: 'Engineering',
+        detail: 'Review and relink the current signed Navigator record before proceeding.' };
+    } else if (current.safety !== 'CLEAR' || current.chemistry !== state.lot.chemistry || current.decision !== 'REFER_RECYCLING') {
+      issue ??= { code: 'engineering', label: 'Navigator decision requires review', owner: 'Engineering',
+        detail: 'The linked Navigator decision does not support the reviewed recycling route.' };
+    }
+  }
+  return issue;
+}
+
+function summary(db, row, state, actor, now) {
   const { lot, receipt, finance } = state;
-  const gate = workflow.gate(state, policy(actor), now);
+  const siteGate = workflow.gate(state, policy(actor), now);
+  const gate = siteGate.code === 'hold' ? siteGate : navigatorGate(db, actor, state, now) ?? siteGate;
   return {
     id: lot.id, name: lot.name, supplier: lot.supplier, chemistry: lot.chemistry,
     receivedKg: lot.intake.receivedKg, stage: lot.stage, revision: row.revision,
@@ -194,7 +228,7 @@ function list(db, actor, query, now) {
   const args = [...scope(actor), filter, filter, search, search];
   const rows = db.prepare('SELECT * ' + selection + ' ORDER BY updated_at DESC, lot_id LIMIT 50 OFFSET ?').all(...args, offset);
   return {
-    lots: rows.map(row => summary(row, JSON.parse(row.state), actor, now)),
+    lots: rows.map(row => summary(db, row, JSON.parse(row.state), actor, now)),
     total: db.prepare('SELECT count(*) AS n ' + selection).get(...args).n,
     offset
   };
@@ -211,13 +245,14 @@ function detail(db, actor, lotId, now) {
       action: event.action, previousStage: event.before_stage, stage: event.after_stage,
       reason: event.reason, rules: event.rule_version,
       details: ((event.action === 'quote' || event.action === 'settlement') && !canReadMoney) ||
-        (event.action === 'link-evidence' && !canReadEvidence) ? null : JSON.parse(event.details)
+        (['link-evidence', 'link-navigator'].includes(event.action) && !canReadEvidence) ? null : JSON.parse(event.details)
     }));
   return {
-    ...summary(row, state, actor, now),
+    ...summary(db, row, state, actor, now),
     expected: state.lot.expectedAssets, packIds: state.receipt.packIds,
     receivingReference: state.lot.intakeRef, lotReviewReference: state.lot.segregationRef,
     intake: state.receipt, reports: canReadEvidence ? state.reports : state.reports.map(item => ({ assetId: item.assetId, testedAt: item.testedAt })),
+    navigatorLinks: canReadEvidence ? state.navigatorLinks ?? [] : [],
     approval: state.approval, safety: state.lot.safety, quote: canReadMoney ? state.quote : null,
     finance: canReadMoney ? state.finance : null,
     transfer: state.transfer, processing: state.process,

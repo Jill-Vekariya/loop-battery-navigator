@@ -203,4 +203,16 @@ function passport(db, actor, id, now) {
   };
 }
 
-module.exports = { compatibleDecisions, detail, list, action, passport };
+function routingReference(db, actor, id, now) {
+  const current = context(db, actor, id, store.activeRule(db, actor), now);
+  const signed = latest(db, actor, id);
+  const review = reviewerState(current, signed);
+  return {
+    assetId: id, level: current.asset.level, fingerprint: current.fingerprint,
+    chemistry: review.confirmed_identity?.chemistry ?? null, assessmentId: review.assessment_id,
+    procedure: review.rule_version, reviewerStatus: review.reviewer_status, safety: review.safety_hold_status,
+    decision: signed?.decision?.decision ?? null, decisionAt: signed?.decision?.approved_at ?? null
+  };
+}
+
+module.exports = { compatibleDecisions, detail, list, action, passport, routingReference };

@@ -9,6 +9,7 @@ const { randomUUID } = require('node:crypto');
 const { once } = require('node:events');
 const path = require('node:path');
 const fixtures = require('../public/navigator/fixtures.js');
+const scenarios = require('../public/navigator/scenarios.js');
 const core = require('../public/navigator/assessment.js');
 const { trace, assetColumns } = require('../navigator/inputs.cjs');
 const { seedNavigator, dischargeFile } = require('../navigator/seed.cjs');
@@ -387,4 +388,21 @@ test('provisions site-scoped Navigator accounts and revokes their sessions witho
   assert.equal((await request(nav + '/users', 'fleet-admin', { operation: 'set-enabled', username: 'other-intake', enabled: false })).status, 404);
   await okay(nav + '/users', 'fleet-admin', { operation: 'set-enabled', username, enabled: false });
   assert.equal((await request(nav + '/session', username)).status, 401);
+});
+
+test('scenario comparison preserves measured energy and withholds eligibility on a hold or failed module', () => {
+  const candidate = definitions.find(record => record.asset.id === 'CASE-102');
+  const assessment = resultFor(candidate);
+  const power = candidate.evidence.find(doc => doc.kind === 'power').data;
+  const baseline = scenarios.compare(assessment, power, fixtures.rule.application, 10, 100);
+  assert.equal(baseline.rows.length, 8);
+  assert.ok(Math.abs(baseline.usable - assessment.usable_energy.value) < 1e-8);
+  assert.ok(baseline.rows.some(row => row.status === 'PASS'));
+  assert.ok(baseline.rows.some(row => row.status === 'FAIL'));
+  assert.ok(scenarios.compare(assessment, power, fixtures.rule.application, 40, 150).usable < baseline.usable);
+  assert.throws(() => scenarios.compare(assessment, power, fixtures.rule.application, -10, 100));
+  for (const id of ['CASE-101', 'CASE-103', 'CASE-105', 'CASE-108']) {
+    const blocked = resultFor(definitions.find(record => record.asset.id === id));
+    assert.ok(scenarios.compare(blocked, power, fixtures.rule.application, 10, 100).rows.every(row => row.status === 'Unavailable'));
+  }
 });
