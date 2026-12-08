@@ -1,12 +1,66 @@
 openapi: 3.1.0
 info:
   title: Loop Engineering private pilot API
-  version: 1.2.0
+  version: 1.3.0
 servers:
   - url: http://127.0.0.1:3030
 security:
   - session: []
 paths:
+  /api/settlement-review:
+    get:
+      summary: Review current settlement positions for a receiving cohort
+      description: Finance, disposition reviewers and Audit only. Cohort dates are inclusive UTC receipt dates. Financial totals separate currency and tax bases and use only final records.
+      parameters:
+        - $ref: '#/components/parameters/ReceivedFrom'
+        - $ref: '#/components/parameters/ReceivedThrough'
+        - name: offset
+          in: query
+          schema: {type: integer, minimum: 0, maximum: 10000}
+      responses:
+        '200':
+          description: Site-scoped totals, basis groups and up to 25 rows
+        '400':
+          description: Invalid dates or page offset
+        '403':
+          description: Role cannot read financial records
+        '409':
+          description: Filter returns more than 10,000 settlement lots
+  /api/settlement-review.csv:
+    get:
+      summary: Download all settlement review rows for the receiving cohort
+      description: Same authorization and date bounds as the dashboard. Includes lot revisions, source references and blanks for unknown values.
+      parameters:
+        - $ref: '#/components/parameters/ReceivedFrom'
+        - $ref: '#/components/parameters/ReceivedThrough'
+      responses:
+        '200':
+          description: CSV attachment with the full filtered cohort
+          content:
+            text/csv:
+              schema: {type: string}
+        '403':
+          description: Role cannot read financial records
+  /api/trial-evaluation:
+    post:
+      summary: Evaluate a paired study without persisting its observations
+      description: Finance, disposition reviewers and Audit only. Shadow studies must name the signed-in site. Returns totals and a digest of the submitted JSON, plus the authenticated scope and evaluation time. See the paired evaluation example.
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [study, site, stream, mode, currency, taxBasis, targets, pairs]
+      responses:
+        '200':
+          description: Calculated study summary with evidence denominators
+        '403':
+          description: Role denied or invalid request origin or CSRF
+        '422':
+          description: Study inputs or shadow site are invalid
   /api/navigator/assets/{assetId}/brief:
     parameters:
       - $ref: '#/components/parameters/Asset'
@@ -190,6 +244,14 @@ components:
   securitySchemes:
     session: {type: apiKey, in: cookie, name: loop_pilot_session}
   parameters:
+    ReceivedFrom:
+      name: from
+      in: query
+      schema: {type: string, format: date}
+    ReceivedThrough:
+      name: through
+      in: query
+      schema: {type: string, format: date}
     Lot:
       name: lotId
       in: path

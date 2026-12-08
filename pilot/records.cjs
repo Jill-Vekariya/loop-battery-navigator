@@ -272,25 +272,29 @@ function navigatorGate(db, actor, state, now) {
 
 function summary(db, row, state, actor, now) {
   const { lot, receipt, finance } = state;
+  const sitePolicy = policy(actor);
   const siteGate = state.supersededBy ?
     { code: 'historical', label: 'Historical lot', owner: 'Audit', detail: 'Pack claims and current work moved to the resulting lots.' } :
-    workflow.gate(state, policy(actor), now);
+    workflow.gate(state, sitePolicy, now);
   const gate = ['hold', 'historical'].includes(siteGate.code) ? siteGate : navigatorGate(db, actor, state, now) ?? siteGate;
   return {
     id: lot.id, name: lot.name, supplier: lot.supplier, chemistry: lot.chemistry,
     receivedKg: lot.intake.receivedKg, stage: lot.stage, revision: row.revision,
-    gate, next: nextStep(state, gate), updatedAt: row.updated_at, receivedAt: receipt.receivedAt,
+    gate, next: nextStep(state, gate, sitePolicy), updatedAt: row.updated_at, receivedAt: receipt.receivedAt,
     settlementStatus: finance?.status ?? null
   };
 }
 
-function nextStep(state, gate) {
+function nextStep(state, gate, sitePolicy) {
   if (state.lot.stage === 'closed') return { owner: 'Finance', label: 'Settlement closed' };
   if (gate.code === 'hold') return { owner: 'EHS', label: 'Review open hold in the site procedure' };
   if (state.processingCorrection) return { owner: 'Disposition reviewer', label: 'Review requested processing correction' };
   if (gate.code === 'engineering') return { owner: 'Engineering', label: 'Review and record the site referral' };
   if (gate.code !== 'ready') return { owner: gate.owner, label: gate.label };
-  if (state.lot.stage === 'review' && state.quote?.contractRef !== state.receipt.contractRef) return { owner: 'Finance', label: 'Record the current quote' };
+  if (state.lot.stage === 'review' && !workflow.quoteMatchesPolicy(state, sitePolicy)) return { owner: 'Finance', label: 'Record the current quote' };
+  if (state.lot.stage === 'settlement' && !workflow.quoteMatchesPolicy(state, sitePolicy)) {
+    return { owner: 'Finance', label: 'Review the changed commercial basis through the site exception process' };
+  }
   const next = {
     review: { owner: 'Disposition reviewer', label: 'Record the approved site decision' },
     handoff: { owner: 'Custody coordinator', label: 'Record the verified transfer' },

@@ -34,6 +34,8 @@ The repository includes an authenticated local workbench for synthetic lot data.
 
 Run `npm run pilot:seed` and `npm run pilot:start` with Node.js 24. Run `npm run pilot:demo` in a second terminal to create the example lot. The [private pilot guide](docs/INDUSTRIAL-PILOT.md) covers accounts, normal use, verification, and the deployment review. The [trial charter](docs/INDUSTRIAL-PILOT-TRIAL.md) and [prospect briefs](docs/INDUSTRIAL-PILOT-PROSPECTS.md) cover the buyer evaluation.
 
+Sign in as Finance, a disposition reviewer or Audit to open **Settlement review**. Review open lots, age, final quote variance and recorded contribution by currency and tax basis. Download a receiving cohort or evaluate the fictional paired study in `docs/pilot/paired-evaluation.example.json`.
+
 ## Recycler pilot demonstration
 
 - **Lot workbench.** Create a lot or load the CSV template, then record intake. Link one Navigator assessment JSON file per battery ID and record the lot safety review reference. Resolve all gates before recording a reviewed disposition, custody handoff, processing batch and settlement.

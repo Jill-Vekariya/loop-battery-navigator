@@ -103,6 +103,16 @@ textarea { resize: vertical; min-height: 70px; }
 .history strong { color: var(--ink); display: block; }
 .history a { margin-right: 10px; }
 .results { padding-left: 18px; }
+.date-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 12px; }
+.date-filter label { flex: 0 1 auto; }
+.review-table { overflow-x: auto; margin: 8px 0 12px; }
+.review-table table { width: 100%; border-collapse: collapse; font-size: .83rem; text-align: left; }
+.review-table th, .review-table td { padding: 7px 9px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.review-table thead { background: var(--soft); }
+.review-table th[scope="row"] { min-width: 115px; }
+.review-table td { min-width: 78px; }
+.review-table td:last-child, .review-table thead th:last-child { padding-right: 12px; }
+.review-table small { display: block; color: var(--muted); font-weight: 400; overflow-wrap: anywhere; }
 @media (max-width: 790px) {
   .workspace-head { align-items: flex-start; flex-direction: column; }
   .layout { grid-template-columns: minmax(159px, 230px) minmax(0, 1fr); gap: 9px; }
