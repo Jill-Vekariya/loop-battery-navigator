@@ -291,7 +291,11 @@
     const summary = view.previous_review;
     return h('div', { class: 'stack' },
       title(asset.id, V.readable(asset.level) + ' · ' + V.textValue(result.confirmed_identity?.model || asset.model),
-        h('div', { class: 'actions' }, F.button('Back to register', () => open('assets')), action('Download technical passport', path + '/passport'))),
+        h('div', { class: 'actions' }, F.button('Back to register', () => open('assets')),
+          F.button('Print technical summary', () => window.print()),
+          action('Download technical passport', path + '/passport'))),
+      h('p', { class: 'print-only' }, 'Internal technical record · ' + session.organization + ' / ' + session.site +
+        ' · assessment ' + (result.assessment_id || 'preview') + ' · ' + V.date(result.assessment_timestamp)),
       V.section('Identity and provenance', V.definitions([
         ['Manufacturer', V.textValue(result.confirmed_identity?.manufacturer || asset.manufacturer)],
         ['Serial', V.textValue(result.confirmed_identity?.serial || asset.serial)],

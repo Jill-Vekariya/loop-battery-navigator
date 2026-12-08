@@ -11,3 +11,7 @@ Thumbs.db
 *.tar.gz
 
 /.pilot-data/
+
+# Local Python runtime artifacts
+__pycache__/
+.venv/

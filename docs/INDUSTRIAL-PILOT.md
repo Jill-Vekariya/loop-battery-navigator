@@ -84,3 +84,9 @@ The intake template extends the demonstration CSV with contract, timezone-aware 
 - [Prospect briefs, demonstration scripts and outreach drafts](INDUSTRIAL-PILOT-PROSPECTS.md)
 - [Scorecard template](pilot/scorecard.csv)
 - [Feedback register](pilot/feedback_register.csv)
+
+## Signed Navigator references and mass accounting
+
+An engineer can link a scoped, signed Navigator assessment to an exact received pack ID from the lot screen. The service records its assessment ID, decision, procedure and fingerprint in the lot history. Before approved transitions, it rechecks the current linked safety and assessment state. Changed or stale records require review. A second-life decision requires qualified follow-up. The recycler's existing site evidence, safety and disposition approvals remain required.
+
+For a processing batch, the recycler can provide a measured recovered product mass as a subset of recorded output and separately weighed residue outside that output. Unaccounted mass is accepted input less recorded output and separate residue. The reported recovery percentage divides recovered product mass by accepted input. Use one recorded weighing basis and source reference. This calculation does not establish element recovery or grade.

@@ -284,7 +284,7 @@
     };
   }
 
-  const api = Object.freeze({ version, routes, identityFields, costKeys, integrate, assess });
+  const api = Object.freeze({ version, routes, identityFields, costKeys, integrate, compareApplication, assess });
   root.LoopAssessment = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof globalThis === 'object' ? globalThis : this);

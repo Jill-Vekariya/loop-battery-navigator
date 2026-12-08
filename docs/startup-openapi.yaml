@@ -1,0 +1,98 @@
+openapi: 3.1.0
+info:
+  title: Loop Engineering private pilot API
+  version: 1.1.0
+servers:
+  - url: http://127.0.0.1:3030
+security:
+  - session: []
+paths:
+  /api/navigator/assets/{assetId}/brief:
+    parameters:
+      - $ref: '#/components/parameters/Asset'
+    get:
+      summary: Explain the current decision with deterministic evidence
+      responses:
+        '200':
+          description: Authorized current record
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, asset_id, revision, safety, reasons, recommendation]
+                properties:
+                  version: {const: loop-evidence-brief-v1}
+                  asset_id: {type: string}
+                  revision: {type: integer}
+                  assessment_id: {type: [string, 'null']}
+                  rule_version: {type: [string, 'null']}
+                  safety: {type: string}
+                  recommendation: {type: string}
+                  reasons: {type: array, items: {type: object}}
+                  missing_information: {type: array, items: {type: string}}
+                  next_actions: {type: array, items: {type: object}}
+        '401': {description: Authentication required}
+        '404': {description: Unknown or out-of-scope asset}
+  /api/lots/{lotId}/link-navigator:
+    post:
+      summary: Record a scoped signed Navigator assessment reference
+      description: Engineer role. The pack must already be recorded at receiving. The link supplements site evidence and approvals.
+      parameters:
+        - name: lotId
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[A-Za-z0-9_-]{3,32}$'}
+        - $ref: '#/components/parameters/Csrf'
+        - $ref: '#/components/parameters/Retry'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, assetId, reason]
+              properties:
+                revision: {type: integer, minimum: 1}
+                assetId: {type: string}
+                reason: {type: string, minLength: 1}
+      responses:
+        '200': {description: Reference recorded with new lot revision}
+        '401': {description: Authentication required}
+        '403': {description: Wrong role or invalid security headers}
+        '404': {description: Unknown or out-of-scope record}
+        '409': {description: Stale revision or ineligible linked assessment}
+        '422': {description: Invalid input}
+  /api/navigator/assets/{assetId}/passport:
+    parameters:
+      - $ref: '#/components/parameters/Asset'
+    get:
+      summary: Download the internal technical record and decision history
+      responses:
+        '200':
+          description: Versioned JSON export
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [schema_version, record_type, asset, assessments, evidence]
+        '401': {description: Authentication required}
+        '404': {description: Unknown or out-of-scope asset}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: loop_pilot_session}
+  parameters:
+    Asset:
+      name: assetId
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[A-Za-z0-9_.-]{3,48}$'}
+    Csrf:
+      name: X-Loop-CSRF
+      in: header
+      required: true
+      schema: {type: string}
+    Retry:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: {type: string}

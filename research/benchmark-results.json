@@ -1,0 +1,478 @@
+{
+  "model_version": "capacity-forecast-0.1",
+  "operational_use": false,
+  "horizon_cycles": 30,
+  "eda": {
+    "nmc_cells": 55,
+    "nmc_rows": 27642,
+    "median_nmc_cycles_per_cell": 403,
+    "nca_cells": 66,
+    "nca_rows": 22921,
+    "nmc_rejected": {},
+    "nca_rejected": {
+      "invalid_measurement": 5
+    }
+  },
+  "python_estimator": {
+    "scikit_learn": "1.8.0",
+    "seed": 814
+  },
+  "source_sha256": {
+    "xjtu": "49811d1656f08a42ffa905e717cbdb9d402cf6947660eb6847034fd892a46b27",
+    "tongji_nca": "a2c393c2f30fcd039ad99446662f882b96b9b481a8281e39b19b157d0caa4afa"
+  },
+  "split": {
+    "test": [
+      [
+        "Batch-1",
+        "2C_battery-3"
+      ],
+      [
+        "Batch-1",
+        "2C_battery-5"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-15"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-10"
+      ],
+      [
+        "Batch-3",
+        "R2.5_battery-2"
+      ],
+      [
+        "Batch-3",
+        "R2.5_battery-5"
+      ],
+      [
+        "Batch-4",
+        "R3_battery-8"
+      ],
+      [
+        "Batch-4",
+        "R3_battery-1"
+      ],
+      [
+        "Batch-5",
+        "RW_battery-2"
+      ],
+      [
+        "Batch-5",
+        "RW_battery-7"
+      ],
+      [
+        "Batch-6",
+        "Sim_satellite_battery-8"
+      ],
+      [
+        "Batch-6",
+        "Sim_satellite_battery-4"
+      ]
+    ],
+    "calibration": [
+      [
+        "Batch-1",
+        "2C_battery-1"
+      ],
+      [
+        "Batch-1",
+        "2C_battery-4"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-4"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-11"
+      ],
+      [
+        "Batch-3",
+        "R2.5_battery-4"
+      ],
+      [
+        "Batch-3",
+        "R2.5_battery-8"
+      ],
+      [
+        "Batch-4",
+        "R3_battery-4"
+      ],
+      [
+        "Batch-4",
+        "R3_battery-5"
+      ],
+      [
+        "Batch-5",
+        "RW_battery-5"
+      ],
+      [
+        "Batch-5",
+        "RW_battery-6"
+      ],
+      [
+        "Batch-6",
+        "Sim_satellite_battery-2"
+      ],
+      [
+        "Batch-6",
+        "Sim_satellite_battery-6"
+      ]
+    ],
+    "validation": [
+      [
+        "Batch-1",
+        "2C_battery-8"
+      ],
+      [
+        "Batch-1",
+        "2C_battery-7"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-6"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-8"
+      ],
+      [
+        "Batch-3",
+        "R2.5_battery-1"
+      ],
+      [
+        "Batch-3",
+        "R2.5_battery-6"
+      ],
+      [
+        "Batch-4",
+        "R3_battery-3"
+      ],
+      [
+        "Batch-4",
+        "R3_battery-7"
+      ],
+      [
+        "Batch-5",
+        "RW_battery-3"
+      ],
+      [
+        "Batch-5",
+        "RW_battery-1"
+      ],
+      [
+        "Batch-6",
+        "Sim_satellite_battery-7"
+      ],
+      [
+        "Batch-6",
+        "Sim_satellite_battery-1"
+      ]
+    ],
+    "train": [
+      [
+        "Batch-1",
+        "2C_battery-6"
+      ],
+      [
+        "Batch-1",
+        "2C_battery-2"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-2"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-7"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-3"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-13"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-1"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-14"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-5"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-9"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-12"
+      ],
+      [
+        "Batch-3",
+        "R2.5_battery-3"
+      ],
+      [
+        "Batch-3",
+        "R2.5_battery-7"
+      ],
+      [
+        "Batch-4",
+        "R3_battery-2"
+      ],
+      [
+        "Batch-4",
+        "R3_battery-6"
+      ],
+      [
+        "Batch-5",
+        "RW_battery-4"
+      ],
+      [
+        "Batch-5",
+        "RW_battery-8"
+      ],
+      [
+        "Batch-6",
+        "Sim_satellite_battery-3"
+      ],
+      [
+        "Batch-6",
+        "Sim_satellite_battery-5"
+      ]
+    ]
+  },
+  "evaluation_cells": {
+    "validation": [
+      [
+        "Batch-1",
+        "2C_battery-8"
+      ],
+      [
+        "Batch-1",
+        "2C_battery-7"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-6"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-8"
+      ],
+      [
+        "Batch-5",
+        "RW_battery-3"
+      ],
+      [
+        "Batch-5",
+        "RW_battery-1"
+      ],
+      [
+        "Batch-6",
+        "Sim_satellite_battery-7"
+      ],
+      [
+        "Batch-6",
+        "Sim_satellite_battery-1"
+      ]
+    ],
+    "calibration": [
+      [
+        "Batch-1",
+        "2C_battery-1"
+      ],
+      [
+        "Batch-1",
+        "2C_battery-4"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-4"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-11"
+      ],
+      [
+        "Batch-5",
+        "RW_battery-5"
+      ],
+      [
+        "Batch-5",
+        "RW_battery-6"
+      ],
+      [
+        "Batch-6",
+        "Sim_satellite_battery-2"
+      ],
+      [
+        "Batch-6",
+        "Sim_satellite_battery-6"
+      ]
+    ],
+    "test": [
+      [
+        "Batch-1",
+        "2C_battery-3"
+      ],
+      [
+        "Batch-1",
+        "2C_battery-5"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-15"
+      ],
+      [
+        "Batch-2",
+        "3C_battery-10"
+      ],
+      [
+        "Batch-5",
+        "RW_battery-2"
+      ],
+      [
+        "Batch-5",
+        "RW_battery-7"
+      ],
+      [
+        "Batch-6",
+        "Sim_satellite_battery-8"
+      ],
+      [
+        "Batch-6",
+        "Sim_satellite_battery-4"
+      ]
+    ]
+  },
+  "training_windows": 141,
+  "selected_by_validation_mae": "gradient_boosting",
+  "validation": {
+    "persistence": {
+      "n": 8,
+      "mae_ah": 0.238125,
+      "rmse_ah": 0.4251521303604158,
+      "bias_ah": -0.18432
+    },
+    "local_linear": {
+      "n": 8,
+      "mae_ah": 0.6518902990885195,
+      "rmse_ah": 1.2287822812866251,
+      "bias_ah": -0.5748542820841969
+    },
+    "ridge_alpha_0.01": {
+      "n": 8,
+      "mae_ah": 0.02981195327394795,
+      "rmse_ah": 0.04789449189925803,
+      "bias_ah": 0.016349915186064462
+    },
+    "ridge_alpha_1": {
+      "n": 8,
+      "mae_ah": 0.032339290550733424,
+      "rmse_ah": 0.04881156715364038,
+      "bias_ah": 0.013281324945107975
+    },
+    "ridge_alpha_100": {
+      "n": 8,
+      "mae_ah": 0.11126674086843724,
+      "rmse_ah": 0.15989837910723137,
+      "bias_ah": -0.07884427774681319
+    },
+    "random_forest": {
+      "n": 8,
+      "mae_ah": 0.023127173211965668,
+      "rmse_ah": 0.03465290296583455,
+      "bias_ah": -0.017626071339002014
+    },
+    "gradient_boosting": {
+      "n": 8,
+      "mae_ah": 0.015281177955215941,
+      "rmse_ah": 0.027933142224774186,
+      "bias_ah": 0.009585547910763215
+    }
+  },
+  "calibration": {
+    "nominal": 0.8,
+    "n": 8,
+    "radius_ah": 0.06262780180376226
+  },
+  "test": {
+    "persistence": {
+      "n": 8,
+      "mae_ah": 0.24093250000000002,
+      "rmse_ah": 0.42509670899690577,
+      "bias_ah": -0.1815125
+    },
+    "local_linear": {
+      "n": 8,
+      "mae_ah": 0.65586837231394,
+      "rmse_ah": 1.2286268232872462,
+      "bias_ah": -0.5708777345867382
+    },
+    "gradient_boosting": {
+      "n": 8,
+      "mae_ah": 0.01816105477069202,
+      "rmse_ah": 0.027516879509820003,
+      "bias_ah": 0.011838371901700617,
+      "interval_coverage": 1
+    }
+  },
+  "test_by_protocol_batch": {
+    "Batch-1": {
+      "n": 2,
+      "mae_ah": 0.008316993449041798,
+      "rmse_ah": 0.008317024774765223,
+      "bias_ah": -0.008316993449041798,
+      "interval_coverage": 1
+    },
+    "Batch-2": {
+      "n": 2,
+      "mae_ah": 0.009454162830859314,
+      "rmse_ah": 0.011196098628535978,
+      "bias_ah": 0.005997618666396143,
+      "interval_coverage": 1
+    },
+    "Batch-3": {
+      "n": 0
+    },
+    "Batch-4": {
+      "n": 0
+    },
+    "Batch-5": {
+      "n": 2,
+      "mae_ah": 0.052272962596157546,
+      "rmse_ah": 0.053173566601676374,
+      "bias_ah": 0.052272962596157546,
+      "interval_coverage": 1
+    },
+    "Batch-6": {
+      "n": 2,
+      "mae_ah": 0.0026001002067094214,
+      "rmse_ah": 0.002600177125684013,
+      "bias_ah": -0.0026001002067094214,
+      "interval_coverage": 1
+    }
+  },
+  "nca_transfer_diagnostic": {
+    "n": 56,
+    "mae_ah": 0.026798833315796917,
+    "rmse_ah": 0.029646276217718773,
+    "bias_ah": 0.026798833315796917
+  },
+  "applicability": {
+    "family": "XJTU NMC523 laboratory cells only",
+    "external_nca": "OOD: abstain in use",
+    "retired_packs": "OOD: abstain",
+    "rul": "not estimated"
+  }
+}

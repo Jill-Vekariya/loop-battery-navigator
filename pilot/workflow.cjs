@@ -182,7 +182,7 @@ function revisionPhase(state) {
 function correction(state, input, policy, now) {
   const reopened = revisionPhase(state);
   const receipt = intakeDetails(input, policy, now);
-  if (state.reports.some(report => !receipt.packIds.includes(report.assetId))) {
+  if ([...state.reports, ...(state.navigatorLinks ?? [])].some(report => !receipt.packIds.includes(report.assetId))) {
     fail(409, 'A linked report still refers to a battery in the existing pack list.');
   }
   const lot = domain(() => engine.amendIntake(reopened.lot, { ...input, receivedKg: receipt.receivedKg }, now));
@@ -277,6 +277,8 @@ function approve(state, input, actor, policy, now) {
     ruleVersion: policyVersion(policy), procedure: policy.revision, route: lot.review.route,
     reason, quoteVersion: state.quote.version,
     linked: state.reports.map(({ evidenceId, sha256: digest, assetId, testedAt }) => ({ evidenceId, sha256: digest, assetId, testedAt })),
+    ...(state.navigatorLinks?.length ? { navigatorAssessments: state.navigatorLinks.map(({ assetId, assessmentId, fingerprint }) =>
+      ({ assetId, assessmentId, fingerprint })) } : {}),
     safety: state.lot.safety
   };
   return { state: { ...state, lot, approval }, reason, details: { approval } };
@@ -311,11 +313,24 @@ function processLot(state, input, policy, now) {
   if (acceptedAt < state.transfer.dispatchedAt) fail(422, 'Acceptance must follow dispatch.');
   const acceptedKg = decimal(input.acceptedKg, 'accepted weight in kg', 0.01, state.transfer.dispatchKg, 3);
   const outputKg = input.outputKg === '' || input.outputKg == null ? null : decimal(input.outputKg, 'reported output weight in kg', 0, acceptedKg, 3);
+  const measured = input.recoveredKg != null && input.recoveredKg !== '' || input.residueKg != null && input.residueKg !== '';
+  let massBalance = null;
+  if (measured) {
+    if (outputKg === null) fail(422, 'Record a measured output before adding recovery accounting.');
+    const recoveredKg = decimal(input.recoveredKg, 'recovered product included in output, in kg', 0, outputKg, 3);
+    const residueKg = decimal(input.residueKg, 'separately weighed residue outside output, in kg', 0, acceptedKg, 3);
+    const unaccountedGrams = Math.round(acceptedKg * 1000) - Math.round(outputKg * 1000) - Math.round(residueKg * 1000);
+    if (unaccountedGrams < 0) fail(422, 'Output plus separate residue exceeds the accepted input.');
+    massBalance = { recoveredKg, residueKg, unaccountedKg: unaccountedGrams / 1000,
+      recoveryPct: Math.round(recoveredKg / acceptedKg * 10000) / 100,
+      reference: required(input.balanceRef, 'weighing and classification record') };
+  }
   const record = {
     acceptedKg, outputKg, acceptedAt,
     batchRef: required(input.batchRef, 'processing batch reference'),
     acceptedRef: required(input.acceptedRef, 'recipient acknowledgement reference'),
     outputRef: outputKg === null ? null : required(input.outputRef, 'output source record'),
+    ...(massBalance ? { massBalance } : {}),
     weightBasis: policy.weightBasis
   };
   const roundedDifference = Math.round((state.transfer.dispatchKg - acceptedKg) * 1000) / 1000;
@@ -371,6 +386,13 @@ function advance(state, action, input, actor, policy, now) {
   switch (action) {
     case 'correct-intake': return correction(state, input, policy, now);
     case 'link-evidence': return assessment(state, input, policy, now);
+    case 'link-navigator': {
+      const reopened = revisionPhase(state);
+      const reason = required(input.reason, 'engineering linkage reason');
+      const link = { ...input.reference, linkedAt: now, linkedBy: actor.username };
+      return { state: { ...reopened, navigatorLinks: (state.navigatorLinks ?? []).filter(existing => existing.assetId !== link.assetId).concat(link) },
+        reason, details: { navigatorLink: link, approvalInvalidated: state.approval?.ref ?? null } };
+    }
     case 'safety': return safety(state, input, policy, now);
     case 'quote': return quote(state, input, policy, now);
     case 'approve': return approve(state, input, actor, policy, now);

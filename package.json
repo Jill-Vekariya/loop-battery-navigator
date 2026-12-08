@@ -13,7 +13,7 @@
     "start": "node scripts/serve.cjs",
     "test": "node tests/engine.test.cjs && node --test tests/recycler.test.cjs",
     "check": "node scripts/check.cjs",
-    "verify": "npm test && npm run check",
+    "verify": "npm test && npm run check && node scripts/verify-private.cjs",
     "pilot:seed": "node pilot/seed.cjs",
     "pilot:start": "node pilot/server.cjs",
     "pilot:demo": "node pilot/run-example.cjs",

@@ -10,6 +10,7 @@ const { once } = require('node:events');
 const { createPilotServer } = require('../pilot/server.cjs');
 const { openDatabase } = require('../pilot/database.cjs');
 const { seedAccounts } = require('../pilot/seed.cjs');
+const { seedNavigator } = require('../navigator/seed.cjs');
 const { syntheticLot } = require('../pilot/example.cjs');
 const { samples } = require('../public/engine.js');
 const { intakeTemplate } = require('../pilot/records.cjs');
@@ -86,8 +87,48 @@ before(async () => {
   directory = await mkdtemp(path.join(tmpdir(), 'loop-pilot-tests-'));
   const db = openDatabase(directory);
   credentials = seedAccounts(db);
+  seedNavigator(db, now);
   db.close();
   await start();
+});
+
+test('links signed pack evidence with role checks and rechecks holds before custody', async () => {
+  const pack = 'CASE-107';
+  const fixture = syntheticLot(now, { id: 'LINKED-107', pack });
+  const id = fixture.intake.id;
+  const asset = '/api/navigator/assets/' + pack;
+  const engineer = await as('fleet-engineer');
+  const reviewer = await as('fleet-reviewer');
+  const view = (await request(asset, engineer)).result;
+  const signed = await request(asset + '/assessment', engineer, { revision: view.revision, fingerprint: view.fingerprint, review_ref: 'NAV-ENG-107' });
+  assert.equal(signed.status, 200);
+  const decision = await request(asset + '/decision', reviewer, { revision: view.revision,
+    assessment_id: signed.result.assessment_id, decision: 'REFER_RECYCLING', conditions: 'Fixture only',
+    scope: 'Signed route review', basis: 'NAV-FIN-107' });
+  assert.equal(decision.status, 200);
+  const brief = await request(asset + '/brief', engineer);
+  assert.equal(brief.result.assessment_id, signed.result.assessment_id);
+  assert.equal((await request(asset + '/brief', await as('other-intake'))).status, 404);
+  let state = await receive(fixture);
+  await act(id, 'link-navigator', 'fleet-reviewer', { assetId: pack, reason: 'Wrong role' }, state.revision, 403);
+  state = await act(id, 'link-navigator', 'fleet-engineer', { assetId: pack, reason: 'Confirmed identical pack identifier at receiving' }, state.revision);
+  const linked = (await request('/api/lots/' + id, engineer)).result;
+  assert.equal(linked.navigatorLinks[0].assessmentId, signed.result.assessment_id);
+  assert.equal((await request('/api/lots/' + id, await as('fleet-intake'))).result.navigatorLinks.length, 0);
+  assert.equal(linked.gate.code, 'evidence');
+  state = await act(id, 'link-evidence', 'fleet-engineer', fixture.report(), state.revision);
+  state = await act(id, 'safety', 'fleet-ehs', fixture.cleared, state.revision);
+  state = await act(id, 'quote', 'fleet-finance', fixture.quote, state.revision);
+  state = await act(id, 'approve', 'fleet-reviewer', fixture.approve, state.revision);
+  const hazard = await request(asset + '/evidence', engineer, { revision: view.revision, kind: 'safety', observed_at: now, document: {
+    status: 'hold', damage: 'present', exposure: 'unknown', history: 'documented',
+    source_ref: 'NAV-HOLD-107', notes: 'New fictional receiving concern'
+  } });
+  assert.equal(hazard.status, 200);
+  const blocked = (await request('/api/lots/' + id, reviewer)).result;
+  assert.equal(blocked.gate.code, 'hold');
+  assert.equal(blocked.approval.navigatorAssessments[0].assessmentId, signed.result.assessment_id);
+  await act(id, 'handoff', 'fleet-dispatch', fixture.handoff, state.revision, 409);
 });
 
 after(async () => {
@@ -297,4 +338,19 @@ test('a corrected contract requires a new quote before approval can resume', asy
   assert.equal(updated.approval.quoteVersion, 2);
   assert.equal(updated.quote.contractRef, 'FIXTURE-CONTRACT-REV');
   assert.equal(updated.events.find(event => event.action === 'quote').details.previousQuote.quoteRef, 'FIXTURE-QUOTE');
+});
+
+test('reconciles measured mass with explicit residue and rejects double-counted output', async () => {
+  const fixture = syntheticLot(now, { id: 'MASS-108', pack: 'MASS-PACK-108' });
+  const id = fixture.intake.id;
+  let state = await ready(fixture);
+  state = await act(id, 'approve', 'fleet-reviewer', fixture.approve, state.revision);
+  state = await act(id, 'handoff', 'fleet-dispatch', fixture.handoff, state.revision);
+  const readings = { ...fixture.processing, outputKg: 180, outputRef: 'OUTPUT-108', recoveredKg: 150, residueKg: 40, balanceRef: 'BAL-108' };
+  await act(id, 'processing', 'fleet-processing', { ...readings, residueKg: 49 }, state.revision, 422);
+  await act(id, 'processing', 'fleet-processing', { ...readings, recoveredKg: 181 }, state.revision, 422);
+  await act(id, 'processing', 'fleet-processing', readings, state.revision);
+  const result = (await request('/api/lots/' + id, await as('fleet-audit'))).result;
+  assert.deepEqual(result.processing.massBalance,
+    { recoveredKg: 150, residueKg: 40, unaccountedKg: 8, recoveryPct: 65.79, reference: 'BAL-108' });
 });

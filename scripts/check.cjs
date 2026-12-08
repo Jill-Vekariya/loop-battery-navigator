@@ -11,7 +11,7 @@ const references = new Set();
 
 const scripts = [
   'public/app.js', 'public/engine.js', 'public/recycler.js', 'public/recycler-engine.js', 'public/recycler-import.js', 'public/recycler-store.js',
-  'public/navigator/assessment.js', 'public/navigator/fixtures.js', 'public/navigator/views.js', 'public/navigator/demo.js',
+  'public/navigator/assessment.js', 'public/navigator/scenarios.js', 'public/navigator/fixtures.js', 'public/navigator/views.js', 'public/navigator/demo.js',
   'navigator/web/app.js', 'navigator/web/forms.js', 'scripts/serve.cjs', 'scripts/check.cjs', 'tests/engine.test.cjs', 'tests/recycler.test.cjs'
 ];
 for (const relative of scripts) {
