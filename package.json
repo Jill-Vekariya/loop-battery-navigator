@@ -1,0 +1,25 @@
+{
+  "name": "loop-battery-navigator",
+  "version": "0.1.0",
+  "description": "A demonstration workbench for evidence-based retired EV battery assessment and second-life application review.",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/serve.cjs",
+    "start": "node scripts/serve.cjs",
+    "test": "node tests/engine.test.cjs",
+    "check": "node scripts/check.cjs",
+    "verify": "npm test && npm run check"
+  },
+  "keywords": [
+    "ev-batteries",
+    "second-life",
+    "decision-support",
+    "energy-storage",
+    "demonstration"
+  ]
+}
