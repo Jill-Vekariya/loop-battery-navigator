@@ -9,7 +9,12 @@ const publicDirectory = path.join(repository, 'public');
 const failures = [];
 const references = new Set();
 
-for (const relative of ['public/app.js', 'public/engine.js', 'scripts/serve.cjs', 'scripts/check.cjs', 'tests/engine.test.cjs']) {
+const scripts = [
+  'public/app.js', 'public/engine.js', 'public/recycler.js', 'public/recycler-engine.js', 'public/recycler-import.js', 'public/recycler-store.js',
+  'public/navigator/assessment.js', 'public/navigator/fixtures.js', 'public/navigator/views.js', 'public/navigator/demo.js',
+  'navigator/web/app.js', 'navigator/web/forms.js', 'scripts/serve.cjs', 'scripts/check.cjs', 'tests/engine.test.cjs', 'tests/recycler.test.cjs'
+];
+for (const relative of scripts) {
   const result = spawnSync(process.execPath, ['--check', path.join(repository, relative)], { encoding: 'utf8' });
   if (result.error || result.status !== 0) failures.push('Syntax check failed for ' + relative + ': ' + (result.error?.message || result.stderr.trim()));
 }

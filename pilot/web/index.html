@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Loop Engineering | Recycler Pilot</title>
+  <link rel="stylesheet" href="/pilot.css">
+  <script src="/pilot.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span aria-hidden="true">∞</span><div><strong>LOOP</strong><small>ENGINEERING</small></div></div>
+    <div class="topbar-right"><span id="site" class="site-label">Private recycler pilot</span><a href="/navigator" class="button outline-light">Battery Navigator</a><button id="signout" class="button outline-light" type="button" hidden>Sign out</button></div>
+  </header>
+  <main>
+    <p id="startup" class="loading" role="status">Opening the pilot workspace…</p>
+    <section id="login" class="login" aria-labelledby="login-title" hidden>
+      <div class="login-copy">
+        <p class="eyebrow">RECYCLER OPERATIONS</p>
+        <h1 id="login-title">Battery lot workspace</h1>
+        <p>Review intake evidence, record each handoff and reconcile the settlement with a single lot record.</p>
+        <form id="login-form">
+          <label>Username <input name="username" autocomplete="username" required maxlength="64"></label>
+          <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+          <button type="submit" class="button primary">Sign in</button>
+          <p id="login-message" class="notice" role="status"></p>
+        </form>
+        <p class="secondary">Use an account generated for this synthetic pilot.</p>
+      </div>
+      <img src="/facility.webp" class="login-photo" alt="Illustration of an EV battery pack at a recycling facility">
+    </section>
+
+    <section id="workspace" hidden>
+      <header class="workspace-head">
+        <div>
+          <p id="role-name" class="eyebrow"></p>
+          <h1>Battery lot register</h1>
+          <p id="site-scope" class="secondary"></p>
+        </div>
+        <div class="button-row">
+          <button id="new-lot" type="button" class="button primary" hidden>Receive a lot</button>
+          <button id="import-lots" type="button" class="button outline" hidden>Import CSV</button>
+          <a id="download-template" href="/api/intake-template" class="button outline" hidden>Intake template</a>
+          <a id="export-register" href="/api/register" class="button outline" hidden>Export register</a>
+        </div>
+      </header>
+      <p id="workspace-message" class="notice" role="status"></p>
+      <div class="layout">
+        <aside class="panel register" aria-labelledby="register-title">
+          <h2 id="register-title">Find a lot</h2>
+          <form id="register-filter">
+            <label>Search lot, name or supplier<input name="q" type="search" maxlength="120"></label>
+            <label>Workflow stage
+              <select name="stage">
+                <option value="">All stages</option>
+                <option value="review">Review</option>
+                <option value="handoff">Custody</option>
+                <option value="processing">Processing</option>
+                <option value="settlement">Settlement</option>
+                <option value="closed">Closed</option>
+              </select>
+            </label>
+            <button type="submit" class="button outline">Search</button>
+          </form>
+          <p id="register-count" class="secondary" role="status"></p>
+          <div id="lot-list" class="lot-list"></div>
+          <div class="pager"><button id="previous" type="button" class="button outline" hidden>Previous</button><button id="next" type="button" class="button outline" hidden>Next</button></div>
+        </aside>
+        <section id="detail" class="panel detail" aria-label="Lot workbench"></section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

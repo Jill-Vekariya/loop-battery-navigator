@@ -9,3 +9,5 @@ Thumbs.db
 .openai/
 *.zip
 *.tar.gz
+
+/.pilot-data/

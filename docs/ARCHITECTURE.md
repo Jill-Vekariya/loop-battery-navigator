@@ -15,6 +15,14 @@ The demonstration runs entirely in the browser. It uses no application server or
 
 `LoopEngine.assess(input)` returns a route, reasons, missing fields, detailed checks, calculated metrics and a rule-version identifier. Browser and CommonJS exports expose the same engine. Assessment does not mutate the caller’s record.
 
+## Recycler workflow and commercial model
+
+[recycler-engine.js](../public/recycler-engine.js) adds deterministic lot transitions that use the existing battery engine for technical routing. A linked safety hold, second-life review or incomplete evidence blocks the recycling transition. A simulated reviewer decision and quote precede custody transfer. The processing step records accepted weight and reported output. The settlement step compares the recorded net credit with the quoted net amount. [recycler.js](../public/recycler.js) renders the workbench, interactive cost inputs and output exports. Pilot lots and history save in an IndexedDB transaction, with revision checks against stale updates. A browser without available storage keeps its current session usable and displays the limitation. Fictional sample lots reset on reload.
+
+Manual intake uses validated lot IDs, weights, expected battery counts and chemistry. [recycler-import.js](../public/recycler-import.js) parses intake CSV records without accepting disposition or safety declarations in bulk. The workbench evaluates linked Navigator input itself and stores a SHA-256 fingerprint when available. It requires matching chemistry, complete linked evidence, a lot-wide review reference and documented lot safety review before disposition. A hold blocks all subsequent routing actions.
+
+The INR model multiplies per-lot savings by monthly volume and twelve months. It shows direct avoided costs, valued time, recurring and one-time costs, year-one benefit, steady-state benefit, payback and break-even volume. [The pilot brief](RECYCLER-PILOT.md) documents the assumptions and how to replace them with site evidence.
+
 ## Evidence and decision flow
 
 Inputs contain operator-declared outcomes, reference identifiers and numeric planning data. These references are text, not independently verified source documents. The engine evaluates safety failures first, then data conflicts, required evidence, performance outcomes, explicit disposition requests and application fit.

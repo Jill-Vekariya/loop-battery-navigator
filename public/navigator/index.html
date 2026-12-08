@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#103035">
+  <meta name="description" content="Compare eight fictional retired battery decisions in the Loop Engineering demonstration.">
+  <title>Battery Decision Navigator · Loop Engineering</title>
+  <link rel="stylesheet" href="./studio.css">
+  <script src="./assessment.js" defer></script>
+  <script src="./fixtures.js" defer></script>
+  <script src="./views.js" defer></script>
+  <script src="./demo.js" defer></script>
+</head>
+<body class="studio-demo">
+  <header class="toolbar split">
+    <a class="brand" href="../index.html"><span aria-hidden="true" class="brand-mark">∞</span><span class="brand-line">Loop Engineering<small>RECYCLER WORKBENCH</small></span></a>
+    <span class="tag" data-tone="info">Fictional data</span>
+  </header>
+  <main class="wrap stack">
+    <section class="hero">
+      <p class="eyebrow">Battery assessment demo</p>
+      <h1>From source evidence<br>to a reviewable decision.</h1>
+      <p>Compare eight retired-battery cases for one fictional LFP family and stationary backup application.</p>
+      <small>Calculations run in this browser using fictional data. OCR and integrations are simulated. This demo has no account sign-in or shared audit trail.</small>
+    </section>
+    <section class="panel stack" aria-labelledby="case-heading">
+      <h2 id="case-heading">Choose a battery case</h2>
+      <div class="scenarios" id="scenarios"></div>
+      <noscript>Enable JavaScript to calculate and compare the fictional cases.</noscript>
+    </section>
+    <section class="stack" id="case"></section>
+  </main>
+</body>
+</html>
